@@ -13,8 +13,10 @@
   z-index: 2;
 }
 
+:root[data-theme="dark"] .snowfall { opacity: 1; }
+
 @media (prefers-color-scheme: dark) {
-  .snowfall { opacity: 1; }
+  :root:not([data-theme="light"]) .snowfall { opacity: 1; }
 }
 
 @media print, (prefers-reduced-motion: reduce) {
