@@ -1,14 +1,14 @@
 :root {
   color-scheme: light dark;
   --wildcat-blue: #0033a0;
-  --paper: light-dark(#f7f8fc, #111927);
-  --surface: light-dark(#edf1f8, #1b283e);
-  --text: light-dark(#18253b, #eef2fa);
-  --muted: light-dark(#4d5d75, #b8c5da);
-  --line: light-dark(#bdcadd, #4a5e7a);
-  --link: light-dark(var(--wildcat-blue), #b0c8f3);
-  --focus: light-dark(var(--wildcat-blue), #b0c8f3);
-  --hero: light-dark(#223b60, #192d4a);
+  --paper: #f7f8fc;
+  --surface: #edf1f8;
+  --text: #18253b;
+  --muted: #4d5d75;
+  --line: #bdcadd;
+  --link: var(--wildcat-blue);
+  --focus: var(--link);
+  --hero: #223b60;
   --hero-text: #f8faff;
   --hero-muted: #d7e2f4;
   --accent: #d5e4ff;
@@ -19,7 +19,27 @@
   --mono: ui-monospace, "Cascadia Code", Consolas, monospace;
 }
 :root[data-theme="light"] { color-scheme: light; }
-:root[data-theme="dark"] { color-scheme: dark; }
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #111927;
+  --surface: #1b283e;
+  --text: #eef2fa;
+  --muted: #b8c5da;
+  --line: #4a5e7a;
+  --link: #b0c8f3;
+  --hero: #192d4a;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --paper: #111927;
+    --surface: #1b283e;
+    --text: #eef2fa;
+    --muted: #b8c5da;
+    --line: #4a5e7a;
+    --link: #b0c8f3;
+    --hero: #192d4a;
+  }
+}
 *, *::before, *::after { box-sizing: border-box; }
 body { margin: 0; background: var(--paper); color: var(--text); font: 1rem/1.65 var(--sans); }
 a { color: var(--link); text-underline-offset: .2em; text-decoration-thickness: .08em; }
@@ -149,7 +169,8 @@ code, pre { font-family: var(--mono); }
   background: var(--paper);
   color: var(--text);
 }
-.settings-dialog::backdrop { background: rgb(12 24 46 / .6); }
+.settings-dialog:not([open]) { display: none; }
+.settings-dialog::backdrop { background: rgba(12, 24, 46, .6); }
 .settings-dialog h2 { font-size: 1.8rem; }
 .settings-dialog fieldset { margin: 1.15rem 0; padding: 0; border: 0; }
 .settings-dialog legend { margin-bottom: .2rem; padding: 0; font-weight: 700; }
@@ -172,7 +193,7 @@ code, pre { font-family: var(--mono); }
   .stripe-art { display: none; }
 }
 @media print {
-  :root, :root[data-theme] { color-scheme: light; --paper: white; --text: black; --muted: #363636; --link: #243853; }
+  :root[data-theme], :root:not([data-theme]) { color-scheme: light; --paper: white; --surface: #edf1f8; --text: black; --muted: #363636; --line: #bdcadd; --link: #243853; }
   .site-header, .site-footer, .skip-link, .hero-links, .back-link, .portrait, .settings-dialog { display: none; }
   .hero { background: white; color: black; }
   .hero .eyebrow, .intro-copy { color: black; }

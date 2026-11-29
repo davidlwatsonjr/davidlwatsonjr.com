@@ -9,7 +9,7 @@
   {% assign profile = site.data.profile %}
   {% assign description = page.description | default: site.description %}
   {% assign social_image = '/assets/david-watson-social.jpg' | absolute_url %}
-  <title>{{ page.title | escape }}{% unless canonical_path == '/' %} | {{ profile.name | escape }}{% endunless %}</title>
+  <title>{{ page.title | escape }}{% unless canonical_path == '/' %} | David Watson{% endunless %}</title>
   <meta name="description" content="{{ description | escape }}">
   {% if page.layout == 'archive' or page.noindex %}
   <meta name="robots" content="noindex, follow">
@@ -34,7 +34,7 @@
   <link rel="icon" type="image/png" href="/favicon-96x96.png" sizes="96x96">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180">
   <link rel="manifest" href="/site.webmanifest">
-  <link rel="stylesheet" href="/assets/site.css?v=5">
+  <link rel="stylesheet" href="/assets/site.css?v=6">
   {% if canonical_path == '/' or page.snowfall %}
   <link rel="stylesheet" href="/assets/snowfall.css?v=2">
   <script src="/assets/snowfall.js" defer></script>
