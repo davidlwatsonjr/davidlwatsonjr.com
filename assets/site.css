@@ -163,6 +163,10 @@ code, pre { font-family: var(--mono); }
 .settings-button:hover { border-color: var(--link); }
 .settings-dialog {
   width: min(23rem, calc(100% - 2rem));
+  max-height: 80vh;
+  max-height: 80dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
   padding: clamp(1rem, 5vw, 1.75rem);
   border: 1px solid var(--line);
   border-radius: .6rem;

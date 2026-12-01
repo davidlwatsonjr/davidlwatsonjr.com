@@ -2,6 +2,24 @@
   const storageKey = 'dwatson-site-theme';
   const root = document.documentElement;
 
+  function lockPageScroll() {
+    const root = document.documentElement;
+    const body = document.body;
+    const x = window.scrollX;
+    const y = window.scrollY;
+    const overflow = root.style.overflow;
+    const previous = { position: body.style.position, top: body.style.top, width: body.style.width };
+
+    root.style.overflow = 'hidden';
+    Object.assign(body.style, { position: 'fixed', top: `-${y}px`, width: '100%' });
+
+    return () => {
+      Object.assign(body.style, previous);
+      root.style.overflow = overflow;
+      window.scrollTo({ left: x, top: y, behavior: 'instant' });
+    };
+  }
+
   function readTheme() {
     try {
       const theme = localStorage.getItem(storageKey);
@@ -26,7 +44,15 @@
     const theme = dialog.querySelector('form').elements.namedItem('theme');
     theme.value = readTheme();
 
-    button.addEventListener('click', () => dialog.showModal());
+    let unlock;
+    button.addEventListener('click', () => {
+      unlock = lockPageScroll();
+      dialog.showModal();
+    });
+    dialog.addEventListener('close', () => {
+      unlock?.();
+      unlock = undefined;
+    });
     dialog.addEventListener('change', () => {
       applyTheme(theme.value);
       try {
