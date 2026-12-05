@@ -9,12 +9,12 @@ tags: [{"name": "css", "url": "/tag/css/"}, {"name": "last.fm", "url": "/tag/las
 {% raw %}
 
 <p>Take a gander at this:</p>
-<p><a title href="https://david-writes-code.storage.googleapis.com/blog/wp-content/uploads/2013/03/21130800/davidlwatsonjr-%E2%80%93-Users-at-Last.fm_-1.png"><img decoding="async" src="https://david-writes-code.storage.googleapis.com/blog/wp-content/uploads/2013/03/21130800/davidlwatsonjr-%E2%80%93-Users-at-Last.fm_-1-1024x531.png" alt="My last.fm track list after deleting a few songs." width="624" height="324" loading="lazy"></a></p>
+<p><a title href="/assets/posts/why-you-should-use-nth-child-instead-of-classoddeven/lastfm-zebra-striping-full.png"><img decoding="async" src="/assets/posts/why-you-should-use-nth-child-instead-of-classoddeven/lastfm-zebra-striping.png" alt="My last.fm track list after deleting a few songs." width="624" height="324" loading="lazy"></a></p>
 <p>That’s my track listing on last.fm after I’ve deleted a few duplicates (thank you, last.fm Android app).</p>
 <p>Notice anything funny? Yeah. How about those background colors.</p>
 <p>See, last.fm slaps every other row with an “odd” class. They then target that class to alternate background colors for every other row.</p>
 <p>But what if they used some nth-child magic instead? Why, this:</p>
-<p><a href="https://david-writes-code.storage.googleapis.com/blog/wp-content/uploads/2013/03/21130944/davidlwatsonjr-%E2%80%93-Users-at-Last.fm-nth-child-1.png"><img decoding="async" src="https://david-writes-code.storage.googleapis.com/blog/wp-content/uploads/2013/03/21130944/davidlwatsonjr-%E2%80%93-Users-at-Last.fm-nth-child-1-1024x557.png" alt="My last.fm track list after deleting a few songs but using nth-child selection." width="624" height="339" loading="lazy"></a></p>
+<p><a href="/assets/posts/why-you-should-use-nth-child-instead-of-classoddeven/lastfm-nth-child-full.png"><img decoding="async" src="/assets/posts/why-you-should-use-nth-child-instead-of-classoddeven/lastfm-nth-child.png" alt="My last.fm track list after deleting a few songs but using nth-child selection." width="624" height="339" loading="lazy"></a></p>
 <p>I took 6.9 seconds and changed their selector from</p>
 <pre tabindex="0" aria-label="Code example"><code>table.tracklist tr.odd</code></pre>
 <p>to</p>
