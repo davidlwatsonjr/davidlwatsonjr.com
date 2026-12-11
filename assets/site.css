@@ -206,6 +206,8 @@ code, pre { font-family: var(--mono); }
   .wrap { width: 100%; }
 }
 
+html:has(#idle-screensaver[open]) { overflow: hidden; }
+
 #idle-screensaver {
   position: fixed;
   inset: 0;
