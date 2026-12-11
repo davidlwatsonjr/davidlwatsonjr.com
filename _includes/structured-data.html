@@ -7,8 +7,7 @@
       "@type": "WebSite",
       "@id": {{ site.url | append: '/#website' | jsonify }},
       "url": {{ canonical_url | jsonify }},
-      "name": {{ site.title | jsonify }},
-      "alternateName": {{ profile.name | jsonify }}
+      "name": {{ site.title | jsonify }}
     },
     {
       "@type": "ProfilePage",
