@@ -1,6 +1,8 @@
 (() => {
   const storageKey = 'dwatson-site-theme';
   const root = document.documentElement;
+  const themeColor = document.querySelector('meta[name="theme-color"]');
+  const systemTheme = window.matchMedia('(prefers-color-scheme: dark)');
 
   function lockPageScroll() {
     const root = document.documentElement;
@@ -33,9 +35,15 @@
   function applyTheme(theme) {
     if (theme === 'system') delete root.dataset.theme;
     else root.dataset.theme = theme;
+
+    const effectiveTheme = root.dataset.theme ?? (systemTheme.matches ? 'dark' : 'light');
+    if (themeColor) themeColor.content = themeColor.dataset[effectiveTheme];
   }
 
   applyTheme(readTheme());
+  systemTheme.addEventListener('change', () => {
+    if (!root.dataset.theme) applyTheme('system');
+  });
 
   document.addEventListener('DOMContentLoaded', () => {
     const button = document.querySelector('.settings-button');
