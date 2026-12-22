@@ -118,7 +118,6 @@ code, pre { font-family: var(--mono); }
 .app-card { display: block; background: var(--surface); border: 1px solid var(--line); }
 .app-card:hover, .app-card:focus-visible { border-color: var(--link); }
 .app-card img { width: 100%; }
-.app-card img.captainslog-cover { display: block; aspect-ratio: 680 / 470; height: auto; object-fit: contain; background: #12304b; }
 .app-copy { padding: clamp(1rem, 2vw, 1.4rem); }
 .app-copy h3 { font-size: clamp(1.45rem, 2.55vw, 2rem); }
 .app-copy p { margin-top: .5rem; color: var(--muted); }
