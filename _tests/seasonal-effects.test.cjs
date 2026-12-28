@@ -1,0 +1,146 @@
+const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
+const { test } = require('node:test');
+const { runInNewContext } = require('node:vm');
+
+const script = readFileSync(join(__dirname, '../assets/seasonal-effects.js'), 'utf8');
+
+function start(date, search = '', { reduced = false, hidden = false, dark = false, theme } = {}) {
+  const calls = { canvas: 0, observers: 0, draws: 0 };
+  const callbacks = new Map();
+  const frames = new Map();
+  const media = {};
+  let frameId = 0;
+  let time = 100;
+  const document = {
+    hidden,
+    documentElement: { dataset: { theme } },
+    querySelector() {
+      calls.canvas++;
+      return canvas;
+    },
+    addEventListener(name, fn) { callbacks.set(name, fn); },
+  };
+  const gradient = { addColorStop() {} };
+  const context = new Proxy({}, {
+    get(target, key) {
+      if (key === 'createLinearGradient' || key === 'createRadialGradient') return () => gradient;
+      if (key === 'fill' || key === 'fillRect') return () => calls.draws++;
+      return target[key] ?? (() => {});
+    },
+  });
+  const canvas = {
+    dataset: {},
+    getContext: () => context,
+    getBoundingClientRect: () => ({ width: 900, height: 600 }),
+  };
+  runInNewContext(script, {
+    Date: class extends Date { constructor() { super(...date); } },
+    URLSearchParams,
+    window: { location: { search } },
+    document,
+    matchMedia(query) {
+      const state = {
+        matches: query.includes('reduced-motion') ? reduced : dark,
+        addEventListener(name, fn) { state.change = fn; },
+      };
+      media[query] = state;
+      return state;
+    },
+    devicePixelRatio: 1,
+    Path2D: class { moveTo() {} lineTo() {} quadraticCurveTo() {} closePath() {} },
+    requestAnimationFrame(fn) { frames.set(++frameId, fn); return frameId; },
+    cancelAnimationFrame(id) { frames.delete(id); },
+    ResizeObserver: class {
+      constructor(fn) { this.fn = fn; }
+      observe() { calls.observers++; this.fn(); }
+    },
+    MutationObserver: class {
+      constructor(fn) { callbacks.set('theme', fn); }
+      observe() {}
+    },
+  });
+  return {
+    calls, canvas, frames, document, media, callbacks,
+    step(ms = 16) {
+      time += ms;
+      const current = [...frames.values()];
+      frames.clear();
+      for (const fn of current) fn(time);
+    },
+  };
+}
+
+for (const [month, day, expected] of [
+  [1, 1, 'confetti'], [1, 2, 'snow'], [1, 6, 'snow'], [1, 7, undefined],
+  [3, 19, undefined], [3, 20, 'petals'], [4, 15, 'petals'], [4, 16, undefined],
+  [6, 20, undefined], [6, 21, 'fireflies'], [7, 31, 'fireflies'], [8, 1, undefined],
+  [9, 30, undefined], [10, 1, 'leaves'], [11, 30, 'leaves'],
+  [12, 1, 'snow'], [12, 30, 'snow'], [12, 31, 'confetti'],
+]) {
+  test(`local date ${month}/${day} selects ${expected ?? 'none'}`, () => {
+    const r = start([2027, month - 1, day, 23, 59], '', { dark: true });
+    assert.equal(r.canvas.dataset.effect, expected);
+    assert.equal(r.frames.size, expected ? 1 : 0);
+    assert.equal(r.calls.observers, expected ? 1 : 0);
+  });
+}
+
+for (const effect of ['snow', 'confetti', 'petals', 'fireflies', 'leaves']) {
+  test(`${effect} override draws outside season and supersedes New Year`, () => {
+    const r = start([2027, 1, 1], '?effect=' + effect);
+    assert.equal(r.canvas.dataset.effect, effect);
+    r.step();
+    assert.ok(r.calls.draws > 0);
+    assert.equal(start([2027, 11, 31], '?effect=' + effect).canvas.dataset.effect, effect);
+    assert.equal(start([2027, 1, 1], '?effect=' + effect, { reduced: true }).frames.size, 0);
+    assert.equal(start([2027, 1, 1], '?effect=' + effect, { hidden: true }).frames.size, 0);
+  });
+}
+
+test('none overrides the schedule; invalid values use normal date selection', () => {
+  assert.equal(start([2027, 11, 25], '?effect=none').calls.canvas, 0);
+  assert.equal(start([2027, 11, 25], '?effect=unknown').canvas.dataset.effect, 'snow');
+  assert.equal(start([2027, 1, 1], '?effect=unknown').calls.canvas, 0);
+});
+
+test('confetti finishes and never restarts on visibility or motion changes', () => {
+  const r = start([2027, 0, 1]);
+  for (let i = 0; i < 320; i++) r.step(16);
+  assert.equal(r.frames.size, 0);
+  r.callbacks.get('visibilitychange')();
+  r.media['(prefers-reduced-motion: reduce)'].change();
+  assert.equal(r.frames.size, 0);
+});
+
+test('automatic fireflies respond to effective theme, preview works in light', () => {
+  const r = start([2027, 6, 1]);
+  assert.equal(r.frames.size, 0);
+  r.document.documentElement.dataset.theme = 'dark';
+  r.callbacks.get('theme')();
+  assert.equal(r.frames.size, 1);
+  r.document.documentElement.dataset.theme = 'light';
+  r.callbacks.get('theme')();
+  assert.equal(r.frames.size, 0);
+  assert.equal(start([2027, 6, 1], '', { dark: true, theme: 'light' }).frames.size, 0);
+  assert.equal(start([2027, 1, 1], '?effect=fireflies').frames.size, 1);
+});
+
+test('animation pauses in a hidden tab and resumes when visible', () => {
+  const r = start([2027, 9, 1]);
+  r.document.hidden = true;
+  r.callbacks.get('visibilitychange')();
+  assert.equal(r.frames.size, 0);
+  r.document.hidden = false;
+  r.callbacks.get('visibilitychange')();
+  assert.equal(r.frames.size, 1);
+  const motion = r.media['(prefers-reduced-motion: reduce)'];
+  motion.matches = true;
+  motion.change();
+  assert.equal(r.frames.size, 0);
+});
+
+test('following year uses the same local schedule', () => {
+  assert.equal(start([2028, 11, 1]).canvas.dataset.effect, 'snow');
+});

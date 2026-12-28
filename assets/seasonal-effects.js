@@ -1,0 +1,298 @@
+(() => {
+  const now = new Date();
+  const day = (now.getMonth() + 1) * 100 + now.getDate();
+  const override = new URLSearchParams(window.location.search).get('effect');
+  const supported = ['snow', 'confetti', 'petals', 'fireflies', 'leaves', 'none'];
+  const preview = supported.includes(override);
+  // All dates use the visitor's local calendar. New Year takes precedence over snow.
+  function scheduledEffect() {
+    if (day === 1231 || day === 101) return 'confetti';
+    if (day >= 1201 || day <= 106) return 'snow';
+    if (day >= 320 && day <= 415) return 'petals';
+    if (day >= 621 && day <= 731) return 'fireflies';
+    if (day >= 1001 && day <= 1130) return 'leaves';
+    return 'none';
+  }
+  const effect = preview ? override : scheduledEffect();
+  if (effect === 'none') return;
+
+  const canvas = document.querySelector('.seasonal-effect');
+  const context = canvas?.getContext('2d');
+  if (!context) return;
+  canvas.dataset.effect = effect;
+  const motion = matchMedia('(prefers-reduced-motion: reduce)');
+  if (effect === 'snow') startSnowfall();
+  else startParticles();
+
+  function startSnowfall() {
+    const maxDepth = 22;
+    const bankSpacing = 16;
+    let frame = 0;
+    let previousTime = 0;
+    let width = 0;
+    let height = 0;
+    let flakes = [];
+    let bank = new Float32Array(0);
+    let bankPath;
+    let bankFill;
+
+    function shapeBank() {
+      const path = new Path2D();
+      const spacing = width / (bank.length - 1);
+      path.moveTo(0, height - bank[0]);
+      for (let i = 1; i < bank.length - 1; i++) {
+        const midpoint = height - (bank[i] + bank[i + 1]) / 2;
+        path.quadraticCurveTo(i * spacing, height - bank[i], (i + .5) * spacing, midpoint);
+      }
+      path.lineTo(width, height - bank[bank.length - 1]);
+      path.lineTo(width, height);
+      path.lineTo(0, height);
+      path.closePath();
+      return path;
+    }
+
+    function resize() {
+      const bounds = canvas.getBoundingClientRect();
+      const density = Math.min(devicePixelRatio || 1, 2);
+      width = bounds.width;
+      height = bounds.height;
+      canvas.width = Math.round(width * density);
+      canvas.height = Math.round(height * density);
+      context.scale(density, density);
+      const columns = Math.max(2, Math.ceil(width / bankSpacing) + 1);
+      if (bank.length !== columns) bank = new Float32Array(columns);
+      bankPath = shapeBank();
+      bankFill = context.createLinearGradient(0, height - maxDepth, 0, height);
+      bankFill.addColorStop(0, '#fff');
+      bankFill.addColorStop(1, '#c8d4ec');
+      const count = Math.min(150, Math.ceil(width * height / 6200));
+      flakes = Array.from({ length: count }, () => {
+        const depth = Math.random();
+        return {
+          x: Math.random() * width,
+          y: Math.random() * height,
+          radius: .85 + depth * 2.15,
+          fall: 15 + depth * 30,
+          drift: 5 + depth * 6,
+          opacity: .28 + depth * .5,
+          phase: Math.random() * 2 * Math.PI,
+        };
+      });
+    }
+
+    function draw(time) {
+      const elapsed = previousTime ? Math.min((time - previousTime) / 1000, .05) : 0;
+      previousTime = time;
+      context.clearRect(0, 0, width, height);
+      let bankChanged = false;
+      for (const flake of flakes) {
+        flake.phase += elapsed * .8;
+        flake.x += (4 + Math.sin(flake.phase) * flake.drift) * elapsed;
+        flake.y += flake.fall * elapsed;
+        if (flake.x > width + flake.radius) flake.x = -flake.radius;
+        if (flake.x < -flake.radius) flake.x = width + flake.radius;
+        const column = Math.max(0, Math.min(bank.length - 1, Math.round(flake.x * (bank.length - 1) / width)));
+        if (flake.y + flake.radius >= height - bank[column]) {
+          for (let i = Math.max(0, column - 1); i <= Math.min(bank.length - 1, column + 1); i++) {
+            const depth = Math.min(maxDepth, bank[i] + flake.radius * (i === column ? .8 : .35));
+            if (bank[i] < maxDepth) {
+              bank[i] = depth;
+              bankChanged = true;
+            }
+          }
+          flake.y = -flake.radius;
+          flake.x = Math.random() * width;
+        }
+
+        context.beginPath();
+        context.arc(flake.x, flake.y, flake.radius, 0, 2 * Math.PI);
+        context.fillStyle = '#fff';
+        context.globalAlpha = flake.opacity * .65;
+        context.strokeStyle = '#7989b6';
+        context.lineWidth = .65;
+        context.stroke();
+        context.globalAlpha = flake.opacity;
+        context.fill();
+      }
+      if (bankChanged) bankPath = shapeBank();
+      if (bankPath) {
+        context.globalAlpha = .85;
+        context.fillStyle = bankFill;
+        context.fill(bankPath);
+      }
+      frame = requestAnimationFrame(draw);
+    }
+
+    function sync() {
+      if (!motion.matches && !document.hidden) {
+        if (!frame) frame = requestAnimationFrame(draw);
+      } else {
+        cancelAnimationFrame(frame);
+        frame = 0;
+        previousTime = 0;
+        context.clearRect(0, 0, width, height);
+      }
+    }
+
+    motion.addEventListener('change', sync);
+    document.addEventListener('visibilitychange', sync);
+    new ResizeObserver(resize).observe(canvas);
+    sync();
+  }
+
+  function startParticles() {
+    const confetti = effect === 'confetti';
+    const fireflies = effect === 'fireflies';
+    const petals = effect === 'petals';
+    const darkTheme = fireflies && !preview ? matchMedia('(prefers-color-scheme: dark)') : null;
+    const palette = confetti ? ['#2059b5', '#709ee7', '#e6b64b', '#f5d989', '#9cb6d5']
+      : petals ? ['#f3aebf', '#f7cad5', '#db91ab', '#e7b3d0']
+      : ['#c87331', '#e4ac42', '#a74932', '#bd852c', '#b06442'];
+    const duration = 5;
+    let frame = 0;
+    let previousTime = 0;
+    let elapsed = 0;
+    let width = 0;
+    let height = 0;
+    let particles = [];
+    let finished = false;
+
+    function canAnimate() {
+      const dark = !darkTheme || (document.documentElement.dataset.theme ?? (darkTheme.matches ? 'dark' : 'light')) === 'dark';
+      return !finished && !motion.matches && !document.hidden && dark;
+    }
+
+    function createParticle() {
+      const depth = Math.random();
+      return {
+        x: Math.random() * width,
+        y: confetti ? -Math.random() * height * .65 : Math.random() * height,
+        size: confetti ? 3 + depth * 4 : fireflies ? 1.5 + depth * 1.5 : 4 + depth * 6,
+        speed: confetti ? 90 + depth * 130 : fireflies ? 5 + depth * 9 : 12 + depth * 26,
+        phase: Math.random() * Math.PI * 2,
+        rotation: Math.random() * Math.PI * 2,
+        spin: (Math.random() - .5) * 2,
+        opacity: .35 + depth * .35,
+        color: palette[Math.floor(Math.random() * palette.length)],
+      };
+    }
+
+    function resize() {
+      const bounds = canvas.getBoundingClientRect();
+      const density = Math.min(devicePixelRatio || 1, 2);
+      const oldWidth = width;
+      const oldHeight = height;
+      width = bounds.width;
+      height = bounds.height;
+      canvas.width = Math.round(width * density);
+      canvas.height = Math.round(height * density);
+      context.scale(density, density);
+      if (finished || !width || !height) return;
+      if (!particles.length) {
+        const count = Math.min(confetti ? 80 : fireflies ? 30 : 45,
+          Math.max(12, Math.ceil(width * height / (confetti ? 14000 : fireflies ? 34000 : 25000))));
+        particles = Array.from({ length: count }, createParticle);
+      } else if (oldWidth && oldHeight) {
+        for (const p of particles) {
+          p.x *= width / oldWidth;
+          p.y *= height / oldHeight;
+        }
+      }
+    }
+
+    function draw(time) {
+      const dt = previousTime ? Math.min((time - previousTime) / 1000, .05) : 0;
+      previousTime = time;
+      elapsed += dt;
+      context.clearRect(0, 0, width, height);
+      if (confetti && elapsed >= duration) {
+        finished = true;
+        frame = 0;
+        particles = [];
+        return;
+      }
+
+      for (const p of particles) {
+        p.phase += dt * .6;
+        p.rotation += dt * p.spin;
+        p.x += (Math.sin(p.phase) * (confetti ? 26 : 12) + (fireflies ? 0 : 3)) * dt;
+        p.y += (fireflies ? Math.cos(p.phase) * p.speed : p.speed) * dt;
+        if (!confetti) {
+          const margin = p.size * 5;
+          if (p.x > width + margin) p.x = -margin;
+          if (p.x < -margin) p.x = width + margin;
+          if (p.y > height + margin) {
+            p.y = -margin;
+            p.x = Math.random() * width;
+          }
+          if (fireflies && p.y < -margin) p.y = height + margin;
+        }
+
+        context.save();
+        context.translate(p.x, p.y);
+        if (fireflies) {
+          const glow = .45 + .35 * Math.sin(p.phase);
+          const radius = p.size * 4;
+          const gradient = context.createRadialGradient(0, 0, 0, 0, 0, radius);
+          gradient.addColorStop(0, '#fff3a4');
+          gradient.addColorStop(.2, 'rgba(248, 218, 94, .7)');
+          gradient.addColorStop(1, 'rgba(248, 218, 94, 0)');
+          context.globalAlpha = p.opacity * glow;
+          context.fillStyle = gradient;
+          context.beginPath();
+          context.arc(0, 0, radius, 0, Math.PI * 2);
+          context.fill();
+        } else {
+          context.rotate(p.rotation);
+          context.globalAlpha = p.opacity * (confetti ? Math.min(1, duration - elapsed) : 1);
+          context.fillStyle = p.color;
+          const s = p.size;
+          if (confetti) {
+            context.scale(.35 + .65 * Math.abs(Math.sin(p.phase * 3)), 1);
+            context.fillRect(-s / 2, -s, s, s * 2);
+          } else if (petals) {
+            context.beginPath();
+            context.moveTo(0, s);
+            context.bezierCurveTo(-s * 1.1, 0, -s * .8, -s, 0, -s * .65);
+            context.bezierCurveTo(s * .8, -s, s * 1.1, 0, 0, s);
+            context.fill();
+          } else {
+            context.beginPath();
+            context.moveTo(0, -s * 1.4);
+            context.bezierCurveTo(s * 1.25, -s * .2, s * .9, s * .7, 0, s * 1.4);
+            context.bezierCurveTo(-s * .9, s * .7, -s * 1.25, -s * .2, 0, -s * 1.4);
+            context.fill();
+            context.beginPath();
+            context.moveTo(0, -s);
+            context.lineTo(0, s * 1.65);
+            context.strokeStyle = '#70422b';
+            context.lineWidth = .65;
+            context.stroke();
+          }
+        }
+        context.restore();
+      }
+      frame = requestAnimationFrame(draw);
+    }
+
+    function sync() {
+      if (canAnimate()) {
+        if (!frame) frame = requestAnimationFrame(draw);
+      } else {
+        cancelAnimationFrame(frame);
+        frame = 0;
+        previousTime = 0;
+        context.clearRect(0, 0, width, height);
+      }
+    }
+
+    motion.addEventListener('change', sync);
+    document.addEventListener('visibilitychange', sync);
+    if (darkTheme) {
+      darkTheme.addEventListener('change', sync);
+      new MutationObserver(sync).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    }
+    new ResizeObserver(resize).observe(canvas);
+    sync();
+  }
+})();

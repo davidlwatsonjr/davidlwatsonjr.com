@@ -37,8 +37,8 @@
   <link rel="manifest" href="/site.webmanifest">
   <link rel="stylesheet" href="/assets/site.css?v=12">
   {% if canonical_path == '/' or page.snowfall %}
-  <link rel="stylesheet" href="/assets/snowfall.css?v=2">
-  <script src="/assets/snowfall.js?v=2" defer></script>
+  <link rel="stylesheet" href="/assets/seasonal-effects.css?v=1">
+  <script src="/assets/seasonal-effects.js?v=1" defer></script>
   {% endif %}
   {% include structured-data.html %}
   {% if canonical_path == '/' or page.article_id %}
@@ -47,7 +47,7 @@
 </head>
 <body>
   {% if canonical_path == '/' or page.snowfall %}
-  <canvas class="snowfall" aria-hidden="true"></canvas>
+  <canvas class="seasonal-effect" aria-hidden="true"></canvas>
   {% endif %}
   <a class="skip-link" href="#main">Skip to content</a>
   <header class="site-header">
