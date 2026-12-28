@@ -1,4 +1,10 @@
 (() => {
+  const now = new Date();
+  const month = now.getMonth();
+  const snowSeason = month === 11 || (month === 0 && now.getDate() <= 6);
+  const preview = new URLSearchParams(window.location.search).get('effect') === 'snow';
+  if (!snowSeason && !preview) return;
+
   const canvas = document.querySelector('.snowfall');
   const context = canvas?.getContext('2d');
   if (!context) return;
