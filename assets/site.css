@@ -6,6 +6,7 @@
   --text: #18253b;
   --muted: #4d5d75;
   --line: #bdcadd;
+  --control-line: #748399;
   --link: var(--wildcat-blue);
   --focus: var(--link);
   --hero: #223b60;
@@ -26,6 +27,7 @@
   --text: #eef2fa;
   --muted: #b8c5da;
   --line: #4a5e7a;
+  --control-line: #73839a;
   --link: #b0c8f3;
   --hero: #192d4a;
 }
@@ -36,6 +38,7 @@
     --text: #eef2fa;
     --muted: #b8c5da;
     --line: #4a5e7a;
+    --control-line: #73839a;
     --link: #b0c8f3;
     --hero: #192d4a;
   }
@@ -185,7 +188,7 @@ code, pre { font-family: var(--mono); }
   min-width: 0;
   min-height: 2.75rem;
   padding: .55rem .75rem;
-  border: 1px solid var(--line);
+  border: 1px solid var(--control-line);
   border-radius: .4rem;
   background: var(--surface);
   color: var(--text);
