@@ -163,7 +163,7 @@ code, pre { font-family: var(--mono); }
 .settings-button { min-width: 2.75rem; padding: 0; background: var(--surface); color: var(--link); font-size: 1.3rem; }
 .settings-button:hover { border-color: var(--link); }
 .settings-dialog {
-  width: min(23rem, calc(100% - 2rem));
+  width: min(25rem, calc(100% - 2rem));
   max-height: 80vh;
   max-height: 80dvh;
   overflow: auto;
@@ -176,21 +176,38 @@ code, pre { font-family: var(--mono); }
 }
 .settings-dialog:not([open]) { display: none; }
 .settings-dialog::backdrop { background: rgba(12, 24, 46, .6); }
+.settings-dialog form { display: grid; gap: 1.2rem; }
 .settings-dialog h2 { font-size: 1.8rem; }
-.settings-dialog fieldset { margin: 1.15rem 0; padding: 0; border: 0; }
-.settings-dialog legend { margin-bottom: .2rem; padding: 0; font-weight: 700; }
-.theme-option {
-  display: flex;
+.settings-field { display: grid; gap: .4rem; min-width: 0; }
+.settings-field label { font-weight: 650; line-height: 1.4; }
+.settings-field select, .settings-field input {
+  width: 100%;
+  min-width: 0;
   min-height: 2.75rem;
-  align-items: center;
-  gap: .65rem;
-  padding-inline: .45rem;
-  border-radius: .3rem;
+  padding: .55rem .75rem;
+  border: 1px solid var(--line);
+  border-radius: .4rem;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  line-height: 1.4;
+}
+.settings-field select {
+  appearance: none;
+  padding-inline-end: 2.25rem;
+  background-image: linear-gradient(45deg, transparent 48%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 52%);
+  background-position: right 1.15rem center, right .8rem center;
+  background-size: .35rem .35rem;
+  background-repeat: no-repeat;
   cursor: pointer;
 }
-.theme-option:hover { background: var(--surface); }
-.theme-option input { margin: 0; accent-color: var(--link); }
-.settings-done { display: block; margin-inline-start: auto; padding: .35rem 1rem; background: var(--link); color: var(--paper); font-weight: 700; }
+@media (forced-colors: active) {
+  .settings-field select { appearance: auto; background-image: none; }
+}
+.settings-field select:hover, .settings-field input:hover { border-color: var(--link); }
+.settings-field input:invalid { border-color: #c34545; }
+.settings-help { font-size: .85rem; line-height: 1.4; color: var(--muted); }
+.settings-done { display: block; margin-inline-start: auto; padding: .45rem 1.15rem; background: var(--link); color: var(--paper); font-weight: 700; }
 @media (max-width: 42rem) {
   .hero-grid { grid-template-columns: minmax(0, 1fr); }
   .portrait { width: min(62%, 13rem); }

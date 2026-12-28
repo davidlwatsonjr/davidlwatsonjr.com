@@ -13,16 +13,33 @@
     if (day >= 1001 && day <= 1130) return 'leaves';
     return 'none';
   }
-  const effect = preview ? override : scheduledEffect();
-  if (effect === 'none') return;
-
-  const canvas = document.querySelector('.seasonal-effect');
-  const context = canvas?.getContext('2d');
-  if (!context) return;
-  canvas.dataset.effect = effect;
+  let canvas;
+  let context;
+  let activeSelection;
+  let stop = () => {};
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
-  if (effect === 'snow') startSnowfall();
-  else startParticles();
+
+  function updateEffect() {
+    const preference = document.documentElement.dataset.effectPreference;
+    const saved = supported.includes(preference);
+    const explicit = preview || saved;
+    const effect = preview ? override : saved ? preference : scheduledEffect();
+    const selection = explicit ? effect : 'default:' + effect;
+    if (selection === activeSelection) return;
+    stop();
+    stop = () => {};
+    activeSelection = selection;
+    if (canvas) delete canvas.dataset.effect;
+    if (effect === 'none') return;
+    canvas ??= document.querySelector('.seasonal-effect');
+    context ??= canvas?.getContext('2d');
+    if (!context) return;
+    canvas.dataset.effect = effect;
+    stop = effect === 'snow' ? startSnowfall() : startParticles(effect, explicit);
+  }
+
+  document.addEventListener('site-settings-change', updateEffect);
+  updateEffect();
 
   function startSnowfall() {
     const maxDepth = 22;
@@ -136,15 +153,23 @@
 
     motion.addEventListener('change', sync);
     document.addEventListener('visibilitychange', sync);
-    new ResizeObserver(resize).observe(canvas);
+    const observer = new ResizeObserver(resize);
+    observer.observe(canvas);
     sync();
+    return () => {
+      cancelAnimationFrame(frame);
+      motion.removeEventListener('change', sync);
+      document.removeEventListener('visibilitychange', sync);
+      observer.disconnect();
+      canvas.width = canvas.width;
+    };
   }
 
-  function startParticles() {
+  function startParticles(effect, explicit) {
     const confetti = effect === 'confetti';
     const fireflies = effect === 'fireflies';
     const petals = effect === 'petals';
-    const darkTheme = fireflies && !preview ? matchMedia('(prefers-color-scheme: dark)') : null;
+    const darkTheme = fireflies && !explicit ? matchMedia('(prefers-color-scheme: dark)') : null;
     const palette = confetti ? ['#2059b5', '#709ee7', '#e6b64b', '#f5d989', '#9cb6d5']
       : petals ? ['#f3aebf', '#f7cad5', '#db91ab', '#e7b3d0']
       : ['#c87331', '#e4ac42', '#a74932', '#bd852c', '#b06442'];
@@ -253,9 +278,15 @@
           } else if (petals) {
             context.beginPath();
             context.moveTo(0, s);
-            context.bezierCurveTo(-s * 1.1, 0, -s * .8, -s, 0, -s * .65);
-            context.bezierCurveTo(s * .8, -s, s * 1.1, 0, 0, s);
+            context.bezierCurveTo(-s * .85, s * .3, -s * 1.05, -s * .8, -s * .15, -s * 1.15);
+            context.bezierCurveTo(s * .8, -s * 1.35, s * 1.02, -s * .25, 0, s);
             context.fill();
+            context.beginPath();
+            context.moveTo(0, s * .8);
+            context.quadraticCurveTo(-s * .2, 0, -s * .12, -s * .65);
+            context.strokeStyle = 'rgba(255, 239, 248, .55)';
+            context.lineWidth = .55;
+            context.stroke();
           } else {
             context.beginPath();
             context.moveTo(0, -s * 1.4);
@@ -288,11 +319,23 @@
 
     motion.addEventListener('change', sync);
     document.addEventListener('visibilitychange', sync);
+    let themeObserver;
     if (darkTheme) {
       darkTheme.addEventListener('change', sync);
-      new MutationObserver(sync).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+      themeObserver = new MutationObserver(sync);
+      themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
     }
-    new ResizeObserver(resize).observe(canvas);
+    const observer = new ResizeObserver(resize);
+    observer.observe(canvas);
     sync();
+    return () => {
+      cancelAnimationFrame(frame);
+      motion.removeEventListener('change', sync);
+      document.removeEventListener('visibilitychange', sync);
+      darkTheme?.removeEventListener('change', sync);
+      themeObserver?.disconnect();
+      observer.disconnect();
+      canvas.width = canvas.width;
+    };
   }
 })();

@@ -6,8 +6,8 @@ const { runInNewContext } = require('node:vm');
 
 const script = readFileSync(join(__dirname, '../assets/seasonal-effects.js'), 'utf8');
 
-function start(date, search = '', { reduced = false, hidden = false, dark = false, theme } = {}) {
-  const calls = { canvas: 0, observers: 0, draws: 0 };
+function start(date, search = '', { reduced = false, hidden = false, dark = false, theme, preference } = {}) {
+  const calls = { canvas: 0, observers: 0, disconnects: 0, draws: 0 };
   const callbacks = new Map();
   const frames = new Map();
   const media = {};
@@ -15,12 +15,13 @@ function start(date, search = '', { reduced = false, hidden = false, dark = fals
   let time = 100;
   const document = {
     hidden,
-    documentElement: { dataset: { theme } },
+    documentElement: { dataset: { theme, effectPreference: preference } },
     querySelector() {
       calls.canvas++;
       return canvas;
     },
     addEventListener(name, fn) { callbacks.set(name, fn); },
+    removeEventListener(name, fn) { if (callbacks.get(name) === fn) callbacks.delete(name); },
   };
   const gradient = { addColorStop() {} };
   const context = new Proxy({}, {
@@ -44,6 +45,7 @@ function start(date, search = '', { reduced = false, hidden = false, dark = fals
       const state = {
         matches: query.includes('reduced-motion') ? reduced : dark,
         addEventListener(name, fn) { state.change = fn; },
+        removeEventListener(name, fn) { if (state.change === fn) delete state.change; },
       };
       media[query] = state;
       return state;
@@ -55,10 +57,12 @@ function start(date, search = '', { reduced = false, hidden = false, dark = fals
     ResizeObserver: class {
       constructor(fn) { this.fn = fn; }
       observe() { calls.observers++; this.fn(); }
+      disconnect() { calls.disconnects++; }
     },
     MutationObserver: class {
       constructor(fn) { callbacks.set('theme', fn); }
       observe() {}
+      disconnect() { callbacks.delete('theme'); }
     },
   });
   return {
@@ -143,4 +147,52 @@ test('animation pauses in a hidden tab and resumes when visible', () => {
 
 test('following year uses the same local schedule', () => {
   assert.equal(start([2028, 11, 1]).canvas.dataset.effect, 'snow');
+});
+
+test('saved choice overrides the season; recognized query overrides saved choice', () => {
+  assert.equal(start([2027, 0, 1], '', { preference: 'leaves' }).canvas.dataset.effect, 'leaves');
+  assert.equal(start([2027, 0, 1], '', { preference: 'none' }).calls.canvas, 0);
+  assert.equal(start([2027, 0, 1], '?effect=petals', { preference: 'none' }).canvas.dataset.effect, 'petals');
+  assert.equal(start([2027, 0, 1], '?effect=unknown', { preference: 'leaves' }).canvas.dataset.effect, 'leaves');
+  assert.equal(start([2027, 0, 1], '', { preference: 'default' }).canvas.dataset.effect, 'confetti');
+});
+
+test('changing effect immediately replaces animation and disposes old observers', () => {
+  const r = start([2027, 11, 1]);
+  const change = preference => {
+    r.document.documentElement.dataset.effectPreference = preference;
+    r.callbacks.get('site-settings-change')();
+  };
+  change('none');
+  assert.equal(r.frames.size, 0);
+  assert.equal(r.canvas.dataset.effect, undefined);
+  assert.equal(r.calls.disconnects, 1);
+  change('petals');
+  assert.equal(r.canvas.dataset.effect, 'petals');
+  assert.equal(r.frames.size, 1);
+  change('fireflies');
+  assert.equal(r.canvas.dataset.effect, 'fireflies');
+  assert.equal(r.frames.size, 1);
+  assert.equal(r.calls.disconnects, 2);
+  change('default');
+  assert.equal(r.canvas.dataset.effect, 'snow');
+  assert.equal(r.frames.size, 1);
+  assert.equal(r.calls.disconnects, 3);
+});
+
+test('query preview remains active when saved preference changes without restarting', () => {
+  const r = start([2027, 1, 1], '?effect=leaves');
+  r.document.documentElement.dataset.effectPreference = 'none';
+  r.callbacks.get('site-settings-change')();
+  assert.equal(r.canvas.dataset.effect, 'leaves');
+  assert.equal(r.calls.observers, 1);
+  assert.equal(r.calls.disconnects, 0);
+});
+
+test('out-of-season settings can start an effect; reduced motion remains authoritative', () => {
+  const r = start([2027, 1, 1], '', { reduced: true });
+  r.document.documentElement.dataset.effectPreference = 'petals';
+  r.callbacks.get('site-settings-change')();
+  assert.equal(r.canvas.dataset.effect, 'petals');
+  assert.equal(r.frames.size, 0);
 });

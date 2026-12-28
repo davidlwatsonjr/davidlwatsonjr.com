@@ -1,0 +1,183 @@
+const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
+const { test } = require('node:test');
+const { runInNewContext } = require('node:vm');
+const settings = readFileSync(join(__dirname, '../assets/settings.js'), 'utf8');
+const screensaver = readFileSync(join(__dirname, '../assets/idle-screensaver.js'), 'utf8');
+const themeKey = 'dwatson-site-theme';
+const effectKey = 'dwatson-site-effect';
+const timeoutKey = 'dwatson-site-screensaver-timeout';
+const legacyKey = 'dwatson-site-screensaver';
+
+function target(properties = {}) {
+  const events = new Map();
+  return {
+    ...properties, events,
+    addEventListener(name, fn) {
+      if (!events.has(name)) events.set(name, []);
+      events.get(name).push(fn);
+    },
+    emit(name, props = {}) {
+      for (const fn of events.get(name) ?? []) fn({ type: name, ...props });
+    },
+    dispatchEvent(event) { this.emit(event.type); },
+  };
+}
+
+function setup(values = {}, { search = '', unavailable = false, noExtras = false } = {}) {
+  const storage = new Map(Object.entries(values));
+  const theme = target({ value: '' });
+  const effect = target({ value: '' });
+  const timeout = target({
+    value: '', invalidReports: 0,
+    reportValidity() { this.invalidReports++; },
+  });
+  Object.defineProperty(timeout, 'valueAsNumber', { get() { return this.value === '' ? NaN : Number(this.value); } });
+  const fields = { theme, effect: noExtras ? null : effect, screensaverTimeout: noExtras ? null : timeout };
+  const form = target({ elements: { namedItem: key => fields[key] } });
+  const dialog = target({ open: false, querySelector: () => form, showModal() { this.open = true; } });
+  const button = target({ hidden: true });
+  const help = { hidden: true };
+  const root = { dataset: {}, style: {} };
+  const meta = { dataset: { light: '#fff', dark: '#000' } };
+  const doc = target({
+    documentElement: root, body: { style: {} }, getElementById: () => noExtras ? null : help,
+    querySelector(selector) { return { '.settings-button': button, '#site-settings': dialog, 'meta[name="theme-color"]': meta }[selector]; },
+  });
+  const window = target({ matchMedia: () => target({ matches: false }), location: { search }, scrollX: 0, scrollY: 0, scrollTo() {} });
+  runInNewContext(settings, {
+    document: doc, window, URLSearchParams, Event,
+    localStorage: {
+      getItem(key) { if (unavailable) throw Error(); return storage.get(key) ?? null; },
+      setItem(key, value) { if (unavailable) throw Error(); storage.set(key, value); },
+    },
+  });
+  doc.emit('DOMContentLoaded');
+  return { root, theme, effect, timeout, storage, doc, window, help, dialog, button, form, meta };
+}
+test('defaults to system theme, seasonal effects, and three minutes', () => {
+  const r = setup();
+  assert.equal(r.theme.value, 'system');
+  assert.equal(r.effect.value, 'default');
+  assert.equal(r.timeout.value, '3');
+  assert.equal(r.root.dataset.screensaverTimeout, '3');
+  assert.equal(r.button.hidden, false);
+});
+test('legacy screensaver on/off migrate to 3/0 without changing theme', () => {
+  for (const [value, expected] of [['on', '3'], ['off', '0']]) {
+    const r = setup({ [legacyKey]: value, [themeKey]: 'dark' });
+    assert.equal(r.timeout.value, expected);
+    assert.equal(r.storage.get(timeoutKey), expected);
+    assert.equal(r.theme.value, 'dark');
+    assert.equal(r.root.dataset.theme, 'dark');
+  }
+  assert.equal(setup({ [legacyKey]: 'off', [timeoutKey]: '12' }).timeout.value, '12');
+});
+test('invalid saved values use safe defaults', () => {
+  for (const value of ['-1','1441','1.5','','NaN','Infinity','3e2']) {
+    const r = setup({ [timeoutKey]: value, [themeKey]: 'invalid', [effectKey]: 'invalid' });
+    assert.equal(r.timeout.value, '3');
+    assert.equal(r.theme.value, 'system');
+    assert.equal(r.effect.value, 'default');
+  }
+});
+test('valid changes apply immediately and persist; invalid values are not saved', () => {
+  const r = setup();
+  r.theme.value = 'dark'; r.theme.emit('change');
+  assert.equal(r.root.dataset.theme, 'dark');
+  assert.equal(r.storage.get(themeKey), 'dark');
+  r.effect.value = 'leaves'; r.effect.emit('change');
+  assert.equal(r.root.dataset.effectPreference, 'leaves');
+  assert.equal(r.storage.get(effectKey), 'leaves');
+  for (const value of ['0','1','1440']) {
+    r.timeout.value = value; r.timeout.emit('change');
+    assert.equal(r.storage.get(timeoutKey), value);
+    assert.equal(r.root.dataset.screensaverTimeout, value);
+  }
+  for (const value of ['','-1','1.5','1441']) {
+    r.timeout.value = value; r.timeout.emit('change');
+    assert.equal(r.storage.get(timeoutKey), '1440');
+    assert.equal(r.root.dataset.screensaverTimeout, '1440');
+  }
+  assert.equal(r.timeout.invalidReports, 4);
+});
+test('storage events sync controls and URL preview is identified without overwriting choice', () => {
+  const r = setup({ [effectKey]: 'none' }, { search: '?effect=snow' });
+  assert.equal(r.help.hidden, false);
+  assert.equal(r.effect.value, 'none');
+  r.storage.set(effectKey, 'petals');
+  r.window.emit('storage', { key: effectKey });
+  assert.equal(r.root.dataset.effectPreference, 'petals');
+  assert.equal(r.effect.value, 'petals');
+  assert.equal(r.storage.get(effectKey), 'petals');
+  assert.equal(setup({}, { search: '?effect=invalid' }).help.hidden, true);
+});
+test('storage failure preserves same-page effects and optional settings do not break other pages', () => {
+  const r = setup({}, { unavailable: true });
+  r.effect.value = 'fireflies'; r.effect.emit('change');
+  assert.equal(r.root.dataset.effectPreference, 'fireflies');
+  const other = setup({}, { noExtras: true });
+  other.theme.value = 'dark'; other.theme.emit('change');
+  assert.equal(other.root.dataset.theme, 'dark');
+});
+test('dialog reopens with last valid timeout after invalid edit', () => {
+  const r = setup();
+  r.button.emit('click');
+  r.timeout.value = '1441'; r.timeout.emit('change');
+  r.dialog.open = false; r.dialog.emit('close');
+  r.button.emit('click');
+  assert.equal(r.timeout.value, '3');
+});
+function idleSetup(timeout = '3', reduced = false) {
+  const timers = new Map();
+  const frames = new Map();
+  let now = 1000, id = 0;
+  const img = { offsetWidth: 200, offsetHeight: 200, style: {} };
+  const dialog = target({
+    open: false, clientWidth: 1000, clientHeight: 800, querySelector: () => img,
+    showModal() { this.open = true; }, close() { this.open = false; },
+  });
+  const doc = target({ documentElement: { dataset: { screensaverTimeout: timeout } }, querySelector: () => dialog });
+  const window = target();
+  runInNewContext(screensaver, {
+    document: doc, window, matchMedia: () => target({ matches: reduced }),
+    Date: { now: () => now }, performance: { now: () => now },
+    setTimeout(fn, delay) { timers.set(++id, { fn, at: now + delay }); return id; },
+    clearTimeout(id) { timers.delete(id); },
+    requestAnimationFrame(fn) { frames.set(++id, fn); return id; },
+    cancelAnimationFrame(id) { frames.delete(id); },
+  });
+  return {
+    doc, dialog, timers, frames, img, window,
+    change(value) { doc.documentElement.dataset.screensaverTimeout = String(value); doc.emit('site-settings-change'); },
+    tick(ms) { now += ms; for (const [id, timer] of [...timers]) if (timer.at <= now) { timers.delete(id); timer.fn(); } },
+  };
+}
+test('timeout zero disables; integer minutes reschedule immediately', () => {
+  const r = idleSetup('0');
+  assert.equal(r.timers.size, 0);
+  r.change(1); r.tick(59999);
+  assert.equal(r.dialog.open, false);
+  r.tick(1); assert.equal(r.dialog.open, true);
+  r.change(0); assert.equal(r.dialog.open, false);
+  assert.equal(r.timers.size, 0);
+  assert.equal(r.frames.size, 0);
+});
+test('1440-minute timeout fits timer range; changing unrelated settings does not reset it', () => {
+  const r = idleSetup('1440');
+  assert.equal([...r.timers.values()][0].at, 1000 + 1440 * 60000);
+  r.tick(60000);
+  r.doc.emit('site-settings-change');
+  assert.equal([...r.timers.values()][0].at, 1000 + 1440 * 60000);
+});
+test('screensaver respects reduced motion and trusted activity dismisses it', () => {
+  const r = idleSetup('1', true);
+  r.tick(60000);
+  assert.equal(r.dialog.open, true);
+  assert.equal(r.frames.size, 0);
+  assert.equal(r.img.style.transform, 'translate(400px, 300px)');
+  r.window.emit('keydown', { isTrusted: true, preventDefault() {}, stopImmediatePropagation() {} });
+  assert.equal(r.dialog.open, false);
+  assert.equal(r.timers.size, 1);
+});

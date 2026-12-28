@@ -29,20 +29,20 @@
   <meta name="twitter:card" content="summary_large_image">
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#f7f8fc" data-light="#f7f8fc" data-dark="#111927">
-  <script src="/assets/settings.js?v=3"></script>
+  <script src="/assets/settings.js?v=4"></script>
   <link rel="canonical" href="{{ canonical_url | escape }}">
   <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
   <link rel="icon" type="image/png" href="/favicon-96x96.png" sizes="96x96">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180">
   <link rel="manifest" href="/site.webmanifest">
-  <link rel="stylesheet" href="/assets/site.css?v=12">
+  <link rel="stylesheet" href="/assets/site.css?v=13">
   {% if canonical_path == '/' or page.snowfall %}
   <link rel="stylesheet" href="/assets/seasonal-effects.css?v=1">
-  <script src="/assets/seasonal-effects.js?v=1" defer></script>
+  <script src="/assets/seasonal-effects.js?v=2" defer></script>
   {% endif %}
   {% include structured-data.html %}
   {% if canonical_path == '/' or page.article_id %}
-  <script src="/assets/idle-screensaver.js" defer></script>
+  <script src="/assets/idle-screensaver.js?v=2" defer></script>
   {% endif %}
 </head>
 <body>
@@ -75,17 +75,35 @@
   <dialog id="site-settings" class="settings-dialog" aria-labelledby="settings-title">
     <form method="dialog">
       <h2 id="settings-title">Settings</h2>
-      <fieldset>
-        <legend>Theme</legend>
-        <label class="theme-option"><input type="radio" name="theme" value="system" checked> System</label>
-        <label class="theme-option"><input type="radio" name="theme" value="light"> Light</label>
-        <label class="theme-option"><input type="radio" name="theme" value="dark"> Dark</label>
-      </fieldset>
+      <div class="settings-field">
+        <label for="site-theme">Theme</label>
+        <select id="site-theme" name="theme">
+          <option value="system">System</option>
+          <option value="light">Light</option>
+          <option value="dark">Dark</option>
+        </select>
+      </div>
+      {% if canonical_path == '/' or page.snowfall %}
+      <div class="settings-field">
+        <label for="site-effect">Seasonal effect</label>
+        <select id="site-effect" name="effect" aria-describedby="effect-override">
+          <option value="default">Default (season-based)</option>
+          <option value="snow">Snowfall</option>
+          <option value="confetti">Confetti</option>
+          <option value="petals">Spring petals</option>
+          <option value="fireflies">Fireflies</option>
+          <option value="leaves">Autumn leaves</option>
+          <option value="none">None</option>
+        </select>
+        <p id="effect-override" class="settings-help" hidden>URL preview overrides this setting.</p>
+      </div>
+      {% endif %}
       {% if canonical_path == '/' or page.article_id %}
-      <fieldset>
-        <legend>Screensaver</legend>
-        <label class="theme-option"><input id="screensaver-enabled" type="checkbox" checked> Start after 3 minutes of inactivity</label>
-      </fieldset>
+      <div class="settings-field">
+        <label for="screensaver-timeout">Screensaver timeout (minutes)</label>
+        <input id="screensaver-timeout" name="screensaverTimeout" type="number" inputmode="numeric" min="0" max="1440" step="1" value="3" required aria-describedby="screensaver-help">
+        <p id="screensaver-help" class="settings-help">0 disables; maximum 1440.</p>
+      </div>
       {% endif %}
       <button class="settings-done" type="submit">Done</button>
     </form>
