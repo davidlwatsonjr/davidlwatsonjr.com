@@ -115,6 +115,20 @@
 
     syncFields();
     let unlock;
+    let backdropPress = false;
+    function outside(event) {
+      const rect = dialog.getBoundingClientRect();
+      return event.target === dialog &&
+        (event.clientX < rect.left || event.clientX > rect.right ||
+         event.clientY < rect.top || event.clientY > rect.bottom);
+    }
+    dialog.querySelector('.settings-close').addEventListener('click', () => dialog.close());
+    dialog.addEventListener('pointerdown', event => { backdropPress = event.button === 0 && outside(event); });
+    dialog.addEventListener('pointercancel', () => { backdropPress = false; });
+    dialog.addEventListener('click', event => {
+      if (backdropPress && outside(event)) dialog.close();
+      backdropPress = false;
+    });
     button.addEventListener('click', () => {
       if (dialog.open) return;
       syncFields();
@@ -122,6 +136,7 @@
       dialog.showModal();
     });
     dialog.addEventListener('close', () => {
+      backdropPress = false;
       unlock?.();
       unlock = undefined;
       syncFields();
