@@ -180,7 +180,15 @@ code, pre { font-family: var(--mono); }
 .settings-dialog:not([open]) { display: none; }
 .settings-dialog::backdrop { background: rgba(12, 24, 46, .6); }
 .settings-dialog form { display: grid; gap: 1.2rem; }
-.settings-dialog h2 { font-size: 1.8rem; }
+.settings-header { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
+.settings-dialog h2 { font-size: 1.8rem; margin: 0; }
+.settings-close {
+  display: grid; place-items: center; flex: none; width: 2.75rem; height: 2.75rem;
+  padding: 0; border: 1px solid transparent; border-radius: .5rem;
+  color: var(--text); background: transparent; cursor: pointer;
+}
+.settings-close:hover { background: var(--surface); border-color: var(--line); }
+.settings-close:focus-visible, .settings-done:focus-visible { outline: 2px solid var(--link); outline-offset: 3px; }
 .settings-field { display: grid; gap: .4rem; min-width: 0; }
 .settings-field label { font-weight: 650; line-height: 1.4; }
 .settings-field select, .settings-field input {

@@ -36,7 +36,14 @@ function setup(values = {}, { search = '', unavailable = false, noExtras = false
   Object.defineProperty(timeout, 'valueAsNumber', { get() { return this.value === '' ? NaN : Number(this.value); } });
   const fields = { theme, effect: noExtras ? null : effect, screensaverTimeout: noExtras ? null : timeout };
   const form = target({ elements: { namedItem: key => fields[key] } });
-  const dialog = target({ open: false, querySelector: () => form, showModal() { this.open = true; } });
+  const closeButton = target();
+  const dialog = target({
+    open: false,
+    querySelector: selector => selector === '.settings-close' ? closeButton : form,
+    showModal() { this.open = true; },
+    close() { this.open = false; this.emit('close'); },
+    getBoundingClientRect() { return { left: 100, top: 100, right: 300, bottom: 300 }; },
+  });
   const button = target({ hidden: true });
   const help = { hidden: true };
   const root = { dataset: {}, style: {} };
@@ -54,7 +61,7 @@ function setup(values = {}, { search = '', unavailable = false, noExtras = false
     },
   });
   doc.emit('DOMContentLoaded');
-  return { root, theme, effect, timeout, storage, doc, window, help, dialog, button, form, meta };
+  return { root, theme, effect, timeout, storage, doc, window, help, dialog, closeButton, button, form, meta };
 }
 test('defaults to system theme, seasonal effects, and three minutes', () => {
   const r = setup();
@@ -180,4 +187,29 @@ test('screensaver respects reduced motion and trusted activity dismisses it', ()
   r.window.emit('keydown', { isTrusted: true, preventDefault() {}, stopImmediatePropagation() {} });
   assert.equal(r.dialog.open, false);
   assert.equal(r.timers.size, 1);
+});
+
+test('close icon and backdrop dismiss settings without discarding valid preferences', () => {
+  const r = setup();
+  r.button.emit('click');
+  r.theme.value = 'dark'; r.theme.emit('change');
+  r.timeout.value = '1441'; r.timeout.emit('change');
+  r.closeButton.emit('click');
+  assert.equal(r.dialog.open, false);
+  assert.equal(r.timeout.value, '3');
+  assert.equal(r.storage.get(themeKey), 'dark');
+  assert.equal(r.root.style.overflow, undefined);
+  r.button.emit('click');
+  function gesture(start, end, target = r.dialog) {
+    r.dialog.emit('pointerdown', { target: r.dialog, clientX: start, clientY: 150, button: 0 });
+    r.dialog.emit('click', { target, clientX: end, clientY: 150, detail: 1 });
+  }
+  gesture(150, 50); // Drag from inside must not dismiss.
+  assert.equal(r.dialog.open, true);
+  gesture(150, 150); // Dialog padding must not dismiss.
+  assert.equal(r.dialog.open, true);
+  gesture(50, 50, r.form); // A dialog descendant must not dismiss.
+  assert.equal(r.dialog.open, true);
+  gesture(50, 50);
+  assert.equal(r.dialog.open, false);
 });
