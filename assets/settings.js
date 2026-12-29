@@ -115,6 +115,7 @@
 
     syncFields();
     let unlock;
+    let releaseBack;
     let backdropPress = false;
     function outside(event) {
       const rect = dialog.getBoundingClientRect();
@@ -134,8 +135,11 @@
       syncFields();
       unlock = lockPageScroll();
       dialog.showModal();
+      releaseBack = window.siteModalHistory?.register(() => dialog.close(), () => dialog.open);
     });
     dialog.addEventListener('close', () => {
+      releaseBack?.();
+      releaseBack = undefined;
       backdropPress = false;
       unlock?.();
       unlock = undefined;
