@@ -4,6 +4,7 @@ const { join } = require('node:path');
 const { test } = require('node:test');
 const { runInNewContext } = require('node:vm');
 const settings = readFileSync(join(__dirname, '../assets/settings.js'), 'utf8');
+const modalHistory = readFileSync(join(__dirname, '../assets/modal-history.js'), 'utf8');
 const screensaver = readFileSync(join(__dirname, '../assets/idle-screensaver.js'), 'utf8');
 const themeKey = 'dwatson-site-theme';
 const effectKey = 'dwatson-site-effect';
@@ -53,6 +54,20 @@ function setup(values = {}, { search = '', unavailable = false, noExtras = false
     querySelector(selector) { return { '.settings-button': button, '#site-settings': dialog, 'meta[name="theme-color"]': meta }[selector]; },
   });
   const window = target({ matchMedia: () => target({ matches: false }), location: { search }, scrollX: 0, scrollY: 0, scrollTo() {} });
+  const historyEntries = [{ state: null, url: 'https://site.test/previous' }, { state: { site: true }, url: 'https://site.test/current' + search }];
+  let historyIndex = 1;
+  Object.defineProperty(window.location, 'href', { get: () => historyEntries[historyIndex].url });
+  window.history = {
+    get state() { return historyEntries[historyIndex].state; },
+    pushState(state) { historyEntries.splice(++historyIndex, Infinity, { state, url: historyEntries[historyIndex - 1].url }); },
+    replaceState(state) { historyEntries[historyIndex].state = state; },
+    back() {
+      if (historyIndex === 0) return;
+      historyIndex--;
+      window.emit('popstate', { state: this.state, stopImmediatePropagation() {} });
+    },
+  };
+  runInNewContext(modalHistory, { window });
   runInNewContext(settings, {
     document: doc, window, URLSearchParams, Event,
     localStorage: {
@@ -212,4 +227,21 @@ test('close icon and backdrop dismiss settings without discarding valid preferen
   assert.equal(r.dialog.open, true);
   gesture(50, 50);
   assert.equal(r.dialog.open, false);
+});
+
+test('Back dismisses settings without changing the URL, then navigates normally', () => {
+  const r = setup({}, { search: '?effect=snow' });
+  const url = r.window.location.href;
+  r.button.emit('click');
+  assert.equal(r.window.location.href, url);
+  r.theme.value = 'dark'; r.theme.emit('change');
+  r.window.history.back();
+  assert.equal(r.dialog.open, false);
+  assert.equal(r.window.location.href, url);
+  assert.equal(r.storage.get(themeKey), 'dark');
+  assert.equal(r.root.style.overflow, undefined);
+  r.button.emit('click'); r.closeButton.emit('click');
+  assert.equal(r.window.location.href, url);
+  r.window.history.back();
+  assert.equal(r.window.location.href, 'https://site.test/previous');
 });
