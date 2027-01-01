@@ -82,8 +82,8 @@ function start(date, search = '', { reduced = false, hidden = false, dark = fals
 for (const [month, day, expected] of [
   [1, 1, 'confetti'], [1, 2, 'snow'], [1, 6, 'snow'], [1, 7, undefined],
   [3, 19, undefined], [3, 20, 'petals'], [4, 15, 'petals'], [4, 16, undefined],
-  [6, 20, undefined], [6, 21, 'fireflies'], [7, 3, 'fireflies'], [7, 4, 'fireworks'], [7, 5, 'fireflies'], [7, 31, 'fireflies'], [8, 1, undefined],
-  [9, 30, undefined], [10, 1, 'leaves'], [11, 30, 'leaves'],
+  [6, 20, undefined], [6, 21, 'fireflies'], [7, 3, 'fireflies'], [7, 4, 'fireworks'], [7, 5, 'fireflies'], [7, 31, 'fireflies'], [8, 1, undefined], [8, 27, undefined], [8, 28, 'birthday'], [8, 29, undefined],
+  [9, 30, undefined], [10, 1, 'leaves'], [10, 30, 'leaves'], [10, 31, 'halloween'], [11, 1, 'leaves'], [11, 30, 'leaves'],
   [12, 1, 'snow'], [12, 30, 'snow'], [12, 31, 'confetti'],
 ]) {
   test(`local date ${month}/${day} selects ${expected ?? 'none'}`, () => {
@@ -94,7 +94,7 @@ for (const [month, day, expected] of [
   });
 }
 
-for (const effect of ['snow', 'confetti', 'petals', 'fireflies', 'leaves', 'fireworks']) {
+for (const effect of ['snow', 'confetti', 'petals', 'fireflies', 'leaves', 'fireworks', 'birthday', 'halloween', 'thanksgiving']) {
   test(`${effect} override draws outside season and supersedes New Year`, () => {
     const r = start([2027, 1, 1], '?effect=' + effect);
     assert.equal(r.canvas.dataset.effect, effect);
@@ -254,4 +254,66 @@ test('fireworks pause and resume, and switching effects removes their observers'
   assert.equal(r.canvas.dataset.effect, undefined);
   assert.equal(r.callbacks.has('visibilitychange'), false);
   assert.equal(motion.change, undefined);
+});
+
+test('Thanksgiving is the fourth local Thursday of November, not a fixed day or the last Thursday', () => {
+  for (const [year, day] of [[2023, 23], [2024, 28], [2025, 27], [2026, 26], [2027, 25], [2028, 23], [2029, 22]]) {
+    assert.equal(start([year, 10, day - 1]).canvas.dataset.effect, 'leaves');
+    assert.equal(start([year, 10, day, 23, 59]).canvas.dataset.effect, 'thanksgiving');
+    assert.equal(start([year, 10, day + 1]).canvas.dataset.effect, 'leaves');
+  }
+  assert.equal(start([2029, 10, 29]).canvas.dataset.effect, 'leaves');
+});
+
+for (const [month, day, effect] of [[7, 28, 'birthday'], [9, 31, 'halloween'], [10, 25, 'thanksgiving']]) {
+  test(`${effect} respects settings precedence, both themes and motion preferences`, () => {
+    for (const theme of ['light', 'dark']) {
+      const r = start([2027, month, day], '', { theme });
+      assert.equal(r.canvas.dataset.effect, effect);
+      r.step();
+      assert.ok(r.calls.draws > 0);
+      assert.equal(start([2027, month, day], '', { theme, reduced: true }).frames.size, 0);
+    }
+    assert.equal(start([2027, month, day], '', { preference: 'none' }).calls.canvas, 0);
+    assert.equal(start([2027, month, day], '?effect=snow', { preference: effect }).canvas.dataset.effect, 'snow');
+    assert.equal(start([2028, 1, 2], '', { preference: effect }).canvas.dataset.effect, effect);
+  });
+  test(`${effect} pauses, resizes and disposes when switched`, () => {
+    const r = start([2027, month, day]);
+    r.step();
+    r.resize(360, 640);
+    assert.equal(r.canvas.width, 360);
+    assert.equal(r.canvas.height, 640);
+    r.document.hidden = true;
+    r.callbacks.get('visibilitychange')();
+    assert.equal(r.frames.size, 0);
+    r.document.hidden = false;
+    r.callbacks.get('visibilitychange')();
+    assert.equal(r.frames.size, 1);
+    const motion = r.media['(prefers-reduced-motion: reduce)'];
+    motion.matches = true;
+    motion.change();
+    assert.equal(r.frames.size, 0);
+    motion.matches = false;
+    motion.change();
+    assert.equal(r.frames.size, 1);
+    r.document.documentElement.dataset.effectPreference = 'none';
+    r.callbacks.get('site-settings-change')();
+    assert.equal(r.frames.size, 0);
+    assert.equal(r.calls.disconnects, 1);
+    assert.equal(r.canvas.dataset.effect, undefined);
+    assert.equal(r.callbacks.has('visibilitychange'), false);
+    assert.equal(motion.change, undefined);
+  });
+}
+
+test('birthday celebration finishes after five seconds and does not restart on visibility changes', () => {
+  const r = start([2027, 7, 28]);
+  for (let i = 0; i < 300; i++) r.step();
+  assert.equal(r.frames.size, 1);
+  for (let i = 0; i < 30; i++) r.step();
+  assert.equal(r.frames.size, 0);
+  r.callbacks.get('visibilitychange')();
+  r.media['(prefers-reduced-motion: reduce)'].change();
+  assert.equal(r.frames.size, 0);
 });
