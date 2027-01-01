@@ -2,15 +2,18 @@
   const now = new Date();
   const day = (now.getMonth() + 1) * 100 + now.getDate();
   const override = new URLSearchParams(window.location.search).get('effect');
-  const supported = ['snow', 'confetti', 'fireworks', 'petals', 'fireflies', 'leaves', 'none'];
+  const supported = ['confetti', 'petals', 'fireflies', 'fireworks', 'birthday', 'leaves', 'halloween', 'thanksgiving', 'snow', 'none'];
   const preview = supported.includes(override);
-  // All dates use the visitor's local calendar. New Year and July 4 take precedence over their seasonal effects.
+  // Holiday dates use the visitor's local calendar and take precedence over seasonal ranges.
   function scheduledEffect() {
     if (day === 1231 || day === 101) return 'confetti';
     if (day >= 1201 || day <= 106) return 'snow';
     if (day >= 320 && day <= 415) return 'petals';
     if (day === 704) return 'fireworks';
     if (day >= 621 && day <= 731) return 'fireflies';
+    if (day === 828) return 'birthday';
+    if (day === 1031) return 'halloween';
+    if (day >= 1122 && day <= 1128 && now.getDay() === 4) return 'thanksgiving';
     if (day >= 1001 && day <= 1130) return 'leaves';
     return 'none';
   }
@@ -37,7 +40,9 @@
     if (!context) return;
     canvas.dataset.effect = effect;
     stop = effect === 'snow' ? startSnowfall()
-      : effect === 'fireworks' ? startFireworks() : startParticles(effect, explicit);
+      : effect === 'fireworks' ? startFireworks()
+      : ['birthday', 'halloween', 'thanksgiving'].includes(effect) ? startHoliday(effect)
+      : startParticles(effect, explicit);
   }
 
   document.addEventListener('site-settings-change', updateEffect);
@@ -264,6 +269,219 @@
         }
       }
       context.restore();
+      frame = requestAnimationFrame(draw);
+    }
+
+    function sync() {
+      if (!finished && !motion.matches && !document.hidden) {
+        if (!frame) frame = requestAnimationFrame(draw);
+      } else {
+        cancelAnimationFrame(frame);
+        frame = 0;
+        previousTime = 0;
+        context.clearRect(0, 0, width, height);
+      }
+    }
+
+    motion.addEventListener('change', sync);
+    document.addEventListener('visibilitychange', sync);
+    const observer = new ResizeObserver(resize);
+    observer.observe(canvas);
+    sync();
+    return () => {
+      cancelAnimationFrame(frame);
+      motion.removeEventListener('change', sync);
+      document.removeEventListener('visibilitychange', sync);
+      observer.disconnect();
+      canvas.width = canvas.width;
+    };
+  }
+
+  function startHoliday(effect) {
+    const birthday = effect === 'birthday';
+    const halloween = effect === 'halloween';
+    const duration = 5;
+    const kinds = birthday ? ['balloon', 'confetti', 'confetti']
+      : halloween ? ['jack', 'bat'] : ['pumpkin', 'acorn', 'maple'];
+    const balloonColors = ['#2059b5', '#709ee7', '#f2c04f', '#e97794', '#75c4b1'];
+    const particles = Array.from({ length: birthday ? 45 : 24 }, (_, index) => ({
+      kind: kinds[index % kinds.length],
+      x: Math.random(),
+      y: Math.random(),
+      size: .75 + Math.random() * .5,
+      phase: Math.random() * Math.PI * 2,
+      speed: .75 + Math.random() * .5,
+      color: balloonColors[index % balloonColors.length],
+      confettiColor: index % 2 ? '#fff' : '#2059b5',
+    }));
+    let frame = 0;
+    let previousTime = 0;
+    let elapsed = 0;
+    let width = 0;
+    let height = 0;
+    let finished = false;
+
+    // Shapes use unit coordinates, scaled per particle; outlines keep silhouettes
+    // and pale confetti legible without a background or flashing.
+    function ellipse(x, y, rx, ry, color, outline, rotation = 0) {
+      context.beginPath();
+      context.ellipse(x, y, rx, ry, rotation, 0, Math.PI * 2);
+      context.fillStyle = color;
+      context.fill();
+      if (outline) {
+        context.strokeStyle = outline;
+        context.stroke();
+      }
+    }
+
+    function polygon(points, color, outline) {
+      context.beginPath();
+      context.moveTo(...points[0]);
+      for (const point of points.slice(1)) context.lineTo(...point);
+      context.closePath();
+      context.fillStyle = color;
+      context.fill();
+      if (outline) {
+        context.strokeStyle = outline;
+        context.stroke();
+      }
+    }
+
+    function line(points, color) {
+      context.beginPath();
+      context.moveTo(...points[0]);
+      for (const point of points.slice(1)) context.lineTo(...point);
+      context.strokeStyle = color;
+      context.stroke();
+    }
+
+    function pumpkin(jack) {
+      line([[0, -.65], [.1, -1.05], [.35, -1.05]], '#517344');
+      ellipse(-.5, 0, .55, .72, '#c95d20', '#80411e');
+      ellipse(.5, 0, .55, .72, '#c95d20', '#80411e');
+      ellipse(0, 0, .62, .77, '#f28c28', '#a45120');
+      if (jack) {
+        polygon([[-.65, -.12], [-.37, -.49], [-.15, -.12]], '#4b2921');
+        polygon([[.15, -.12], [.37, -.49], [.65, -.12]], '#4b2921');
+        polygon([[-.65, .13], [-.35, .4], [.35, .4], [.65, .13], [.18, .26], [0, .14], [-.18, .26]], '#4b2921');
+      }
+    }
+
+    function bat(flap) {
+      polygon([[-1.5, -.5 - flap], [-.7, -.62], [-.34, -.11], [-.22, -.62], [0, -.36],
+        [.22, -.62], [.34, -.11], [.7, -.62], [1.5, -.5 - flap], [1.2, .35],
+        [.73, .11], [.45, .62], [0, .40], [-.45, .62], [-.73, .11], [-1.2, .35]],
+      '#303645', '#8892a9');
+    }
+
+    function acorn() {
+      ellipse(0, .17, .61, .85, '#b77b3f', '#74482a');
+      ellipse(0, -.28, .76, .43, '#81502c', '#5f391f');
+      line([[0, -.65], [.17, -.95]], '#644021');
+      line([[-.43, -.33], [-.2, -.48], [.04, -.33], [.27, -.48], [.48, -.33]], '#ae8150');
+    }
+
+    function maple() {
+      polygon([[0, -1], [.15, -.48], [.52, -.7], [.43, -.15], [.96, -.3], [.63, .1],
+        [.83, .35], [.19, .47], [.1, .8], [-.1, .8], [-.19, .47], [-.83, .35],
+        [-.63, .1], [-.96, -.3], [-.43, -.15], [-.52, -.7], [-.15, -.48]],
+      '#e5aa35', '#a96b25');
+      line([[0, -.72], [0, .95]], '#ac6d28');
+    }
+
+    function balloon(color) {
+      line([[0, .75], [.12, 1.2], [-.08, 1.7], [.09, 2.15]], '#697b92');
+      ellipse(0, -.1, .75, 1, color, '#62748a');
+      polygon([[-.15, .87], [.15, .87], [.24, 1.05], [-.24, 1.05]], color, '#62748a');
+      ellipse(-.28, -.48, .10, .27, '#ffffff', null, .35);
+    }
+
+    function confetti(color) {
+      polygon([[-.45, -.8], [.45, -.8], [.45, .8], [-.45, .8]], color, '#62748a');
+    }
+
+    function turkey() {
+      // One unhurried crossing every 30 seconds, facing the direction of travel.
+      const crossing = elapsed % 30;
+      if (crossing >= 9 || width < 60 || height < 60) return;
+      const x = -36 + (width + 72) * crossing / 9;
+      context.save();
+      context.translate(x, height - 25);
+      context.scale(15, 15);
+      context.globalAlpha = .8;
+      context.lineWidth = .075;
+      for (let i = 0; i < 7; i++) {
+        const angle = -Math.PI + i * Math.PI / 6;
+        ellipse(-.5 + Math.cos(angle) * .74, Math.sin(angle) * .74 - .16,
+          .24, .62, ['#a95028', '#be7335', '#e1a544'][i % 3], '#74482a', angle + Math.PI / 2);
+      }
+      ellipse(.08, .05, .72, .51, '#744b32', '#503322');
+      ellipse(.58, -.55, .23, .48, '#9d6a42', '#69452e', .15);
+      ellipse(.73, -.89, .25, .24, '#b55d48', '#74482a');
+      polygon([[.92, -.93], [1.23, -.82], [.92, -.74]], '#e9af36');
+      ellipse(.83, -.94, .045, .045, '#31271f');
+      ellipse(.79, -.65, .11, .21, '#b74636');
+      const stride = Math.sin(elapsed * 8) * .23;
+      line([[-.18, .44], [-.18 + stride, .88], [.04 + stride, .88]], '#a86b2d');
+      line([[.30, .44], [.30 - stride, .88], [.52 - stride, .88]], '#a86b2d');
+      context.restore();
+    }
+
+    function resize() {
+      const bounds = canvas.getBoundingClientRect();
+      const density = Math.min(devicePixelRatio || 1, 2);
+      width = bounds.width;
+      height = bounds.height;
+      canvas.width = Math.round(width * density);
+      canvas.height = Math.round(height * density);
+      context.scale(density, density);
+    }
+
+    function draw(time) {
+      const dt = previousTime ? Math.min((time - previousTime) / 1000, .05) : 0;
+      previousTime = time;
+      elapsed += dt;
+      context.clearRect(0, 0, width, height);
+      if (birthday && elapsed >= duration) {
+        finished = true;
+        frame = 0;
+        return;
+      }
+
+      const scale = Math.min(1, width / 500) * .35 + .65;
+      for (const p of particles) {
+        const sway = Math.sin(elapsed * .9 + p.phase);
+        const horizontal = p.kind === 'bat';
+        const rising = p.kind === 'balloon';
+        const speed = p.speed * (horizontal ? .055 : .045);
+        const x = horizontal ? ((p.x + elapsed * speed) % 1) * (width + 80) - 40
+          : p.x * width + sway * 14;
+        const y = birthday
+          ? (rising ? .6 + p.y * .6 - elapsed * .25 * p.speed : p.y * .8 + elapsed * .21 * p.speed) * height
+          : horizontal ? p.y * height + sway * 12
+            : ((p.y + elapsed * speed) % 1) * (height + 64) - 32;
+
+        const size = scale * p.size * (rising ? 15 : p.kind === 'confetti' ? 4 : 10);
+        context.save();
+        context.translate(x, y);
+        context.scale(size, size);
+        context.rotate(horizontal || rising ? sway * .13 : sway * .35);
+        context.lineWidth = .095;
+        context.lineJoin = 'round';
+        context.globalAlpha = (birthday ? Math.min(1, duration - elapsed) : 1) * .72;
+
+        switch (p.kind) {
+          case 'balloon': balloon(p.color); break;
+          case 'confetti': confetti(p.confettiColor); break;
+          case 'jack': pumpkin(true); break;
+          case 'pumpkin': pumpkin(false); break;
+          case 'bat': bat(Math.sin(elapsed * 5 + p.phase) * .24); break;
+          case 'acorn': acorn(); break;
+          case 'maple': maple(); break;
+        }
+        context.restore();
+      }
+      if (effect === 'thanksgiving') turkey();
       frame = requestAnimationFrame(draw);
     }
 
