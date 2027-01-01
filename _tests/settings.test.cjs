@@ -263,3 +263,30 @@ test('fireworks can be selected, saved, restored, synced and previewed', () => {
   assert.equal(preview.help.hidden, false);
   assert.equal(preview.effect.value, 'none');
 });
+
+test('seasonal effect options are chronological with Default first and None last', () => {
+  const layout = readFileSync(join(__dirname, '../_layouts/default.html'), 'utf8');
+  const select = layout.match(/<select id="site-effect"[^>]*>([\s\S]*?)<\/select>/)[1];
+  const values = [...select.matchAll(/<option value="([^"]+)"/g)].map(match => match[1]);
+  assert.deepEqual(values, ['default', 'confetti', 'petals', 'fireflies', 'fireworks', 'birthday', 'leaves', 'halloween', 'thanksgiving', 'snow', 'none']);
+});
+
+for (const effect of ['birthday', 'halloween', 'thanksgiving']) {
+  test(`${effect} can be selected, persisted, restored, synced and previewed`, () => {
+    const r = setup();
+    r.effect.value = effect;
+    r.effect.emit('change');
+    assert.equal(r.root.dataset.effectPreference, effect);
+    assert.equal(r.storage.get(effectKey), effect);
+    assert.equal(setup({ [effectKey]: effect }).effect.value, effect);
+    r.storage.set(effectKey, 'none');
+    r.window.emit('storage', { key: effectKey });
+    assert.equal(r.effect.value, 'none');
+    r.storage.set(effectKey, effect);
+    r.window.emit('storage', { key: effectKey });
+    assert.equal(r.effect.value, effect);
+    const override = setup({ [effectKey]: 'none' }, { search: '?effect=' + effect });
+    assert.equal(override.help.hidden, false);
+    assert.equal(override.effect.value, 'none');
+  });
+}
