@@ -6,7 +6,7 @@
     legacyTimeout: 'dwatson-site-screensaver',
   };
   const themes = ['system', 'light', 'dark'];
-  const effects = ['default', 'snow', 'confetti', 'petals', 'fireflies', 'leaves', 'none'];
+  const effects = ['default', 'snow', 'confetti', 'fireworks', 'petals', 'fireflies', 'leaves', 'none'];
   const root = document.documentElement;
   const themeColor = document.querySelector('meta[name="theme-color"]');
   const systemTheme = window.matchMedia('(prefers-color-scheme: dark)');
