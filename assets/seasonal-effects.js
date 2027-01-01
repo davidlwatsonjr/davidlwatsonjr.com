@@ -2,7 +2,7 @@
   const now = new Date();
   const day = (now.getMonth() + 1) * 100 + now.getDate();
   const override = new URLSearchParams(window.location.search).get('effect');
-  const supported = ['confetti', 'petals', 'fireflies', 'fireworks', 'birthday', 'leaves', 'halloween', 'thanksgiving', 'snow', 'none'];
+  const supported = ['confetti', 'petals', 'fireflies', 'fireworks', 'birthday', 'leaves', 'halloween', 'thanksgiving', 'snow', 'rain', 'none'];
   const preview = supported.includes(override);
   // Holiday dates use the visitor's local calendar and take precedence over seasonal ranges.
   function scheduledEffect() {
@@ -27,7 +27,7 @@
     const preference = document.documentElement.dataset.effectPreference;
     const saved = supported.includes(preference);
     const explicit = preview || saved;
-    const effect = preview ? override : saved ? preference : scheduledEffect();
+    const effect = preview ? override : saved ? preference : document.documentElement.dataset.defaultEffect || scheduledEffect();
     const selection = explicit ? effect : 'default:' + effect;
     if (selection === activeSelection) return;
     stop();
@@ -511,6 +511,7 @@
   }
 
   function startParticles(effect, explicit) {
+    const rain = effect === 'rain';
     const confetti = effect === 'confetti';
     const fireflies = effect === 'fireflies';
     const petals = effect === 'petals';
@@ -530,6 +531,33 @@
     function canAnimate() {
       const dark = !darkTheme || (document.documentElement.dataset.theme ?? (darkTheme.matches ? 'dark' : 'light')) === 'dark';
       return !finished && !motion.matches && !document.hidden && dark;
+    }
+
+    // Each drop becomes a small expanding ripple before recycling at the top.
+    // Batch the streaks and rings in one path, without allocating per frame.
+    function drawRain(dt) {
+      context.beginPath();
+      context.strokeStyle = 'rgba(88, 148, 193, .55)';
+      context.lineWidth = 1.2;
+      for (const drop of particles) {
+        const ground = height - drop.offset;
+        drop.y += drop.speed * dt;
+        if (drop.y < ground) {
+          context.moveTo(drop.x + 1, drop.y - drop.speed * .035);
+          context.lineTo(drop.x, drop.y);
+          continue;
+        }
+        const progress = (drop.y - ground) / (drop.speed * .24);
+        if (progress >= 1) {
+          drop.y = 0;
+          drop.x = Math.random() * width;
+          continue;
+        }
+        const radius = 1 + 5 * progress;
+        context.moveTo(drop.x + radius, ground);
+        context.ellipse(drop.x, ground, radius, radius * .28, 0, 0, Math.PI * 2);
+      }
+      context.stroke();
     }
 
     function createParticle() {
@@ -558,7 +586,13 @@
       canvas.height = Math.round(height * density);
       context.scale(density, density);
       if (finished || !width || !height) return;
-      if (!particles.length) {
+      if (rain) {
+        const count = Math.min(96, Math.max(16, Math.ceil(width * height / 13500)));
+        particles = Array.from({ length: count }, () => ({
+          x: Math.random() * width, y: Math.random() * height,
+          speed: 185 + Math.random() * 105, offset: 3 + Math.random() * 14,
+        }));
+      } else if (!particles.length) {
         const count = Math.min(confetti ? 80 : fireflies ? 30 : 45,
           Math.max(12, Math.ceil(width * height / (confetti ? 14000 : fireflies ? 34000 : 25000))));
         particles = Array.from({ length: count }, createParticle);
@@ -582,6 +616,11 @@
         return;
       }
 
+      if (rain) {
+        drawRain(dt);
+        frame = requestAnimationFrame(draw);
+        return;
+      }
       for (const p of particles) {
         p.phase += dt * .6;
         p.rotation += dt * p.spin;

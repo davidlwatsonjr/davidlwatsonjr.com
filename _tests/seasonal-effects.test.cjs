@@ -6,7 +6,7 @@ const { runInNewContext } = require('node:vm');
 
 const script = readFileSync(join(__dirname, '../assets/seasonal-effects.js'), 'utf8');
 
-function start(date, search = '', { reduced = false, hidden = false, dark = false, theme, preference } = {}) {
+function start(date, search = '', { reduced = false, hidden = false, dark = false, theme, preference, defaultEffect } = {}) {
   const calls = { canvas: 0, observers: 0, disconnects: 0, draws: 0, strokes: 0 };
   const callbacks = new Map();
   const frames = new Map();
@@ -15,7 +15,7 @@ function start(date, search = '', { reduced = false, hidden = false, dark = fals
   let time = 100;
   const document = {
     hidden,
-    documentElement: { dataset: { theme, effectPreference: preference } },
+    documentElement: { dataset: { theme, defaultEffect, effectPreference: preference } },
     querySelector() {
       calls.canvas++;
       return canvas;
@@ -29,6 +29,7 @@ function start(date, search = '', { reduced = false, hidden = false, dark = fals
     get(target, key) {
       if (key === 'createLinearGradient' || key === 'createRadialGradient') return () => gradient;
       if (key === 'fill' || key === 'fillRect') return () => calls.draws++;
+      if (key === "ellipse") return (x, y) => { calls.splashY = y; };
       if (key === 'stroke') return () => calls.strokes++;
       return target[key] ?? (() => {});
     },
@@ -316,4 +317,63 @@ test('birthday celebration finishes after five seconds and does not restart on v
   r.callbacks.get('visibilitychange')();
   r.media['(prefers-reduced-motion: reduce)'].change();
   assert.equal(r.frames.size, 0);
+});
+
+test('404 default beats the calendar but yields to saved choices and previews', () => {
+  for (const date of [[2027, 0, 1], [2027, 1, 1], [2027, 6, 4], [2027, 10, 25]]) {
+    const page = (preference, search = '') =>
+      start(date, search, { defaultEffect: 'rain', preference }).canvas.dataset.effect;
+    assert.equal(page(), 'rain');
+    assert.equal(page('default', '?effect=invalid'), 'rain');
+    assert.equal(page('none'), undefined);
+    assert.equal(page('snow'), 'snow');
+    assert.equal(page('rain', '?effect=none'), undefined);
+    assert.equal(page('none', '?effect=rain'), 'rain');
+    assert.equal(page('none', '?effect=petals'), 'petals');
+  }
+});
+
+test('rain draws streaks and ground splashes, pauses, resizes and cleans up', () => {
+  const date = [2027, 6, 4];
+  const r = start(date, '?effect=rain', { reduced: true });
+  assert.equal(r.frames.size, 0);
+  const motion = r.media['(prefers-reduced-motion: reduce)'];
+  motion.matches = false;
+  motion.change();
+  r.resize(390, 844);
+  for (let i = 0; i < 140; i++) r.step(50);
+  assert.ok(r.calls.strokes > 0);
+  assert.ok(r.calls.splashY >= 824 && r.calls.splashY < 844);
+  assert.equal(r.frames.size, 1);
+  r.document.hidden = true;
+  r.callbacks.get('visibilitychange')();
+  assert.equal(r.frames.size, 0);
+  r.document.hidden = false;
+  r.callbacks.get('visibilitychange')();
+  assert.equal(r.frames.size, 1);
+
+  const page = start(date, '', { preference: 'rain' });
+  assert.equal(page.canvas.dataset.effect, 'rain');
+  page.document.documentElement.dataset.effectPreference = 'none';
+  page.callbacks.get('site-settings-change')();
+  assert.equal(page.frames.size, 0);
+  assert.equal(page.calls.disconnects, 1);
+  assert.equal(page.callbacks.has('visibilitychange'), false);
+  assert.equal(page.media['(prefers-reduced-motion: reduce)'].change, undefined);
+});
+
+test('returning to Default on a 404 restores rain once, even on July 4', () => {
+  const r = start([2027, 6, 4], '', { defaultEffect: 'rain', preference: 'none' });
+  const change = preference => {
+    r.document.documentElement.dataset.effectPreference = preference;
+    r.callbacks.get('site-settings-change')();
+  };
+  change('fireflies');
+  assert.equal(r.frames.size, 1, 'explicit fireflies work in light mode');
+  change('default');
+  change('default');
+  assert.equal(r.canvas.dataset.effect, 'rain');
+  assert.equal(r.frames.size, 1);
+  assert.equal(r.calls.observers, 2);
+  assert.equal(r.calls.disconnects, 1);
 });
