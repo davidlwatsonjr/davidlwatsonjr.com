@@ -7,7 +7,7 @@ const { runInNewContext } = require('node:vm');
 const script = readFileSync(join(__dirname, '../assets/seasonal-effects.js'), 'utf8');
 
 function start(date, search = '', { reduced = false, hidden = false, dark = false, theme, preference } = {}) {
-  const calls = { canvas: 0, observers: 0, disconnects: 0, draws: 0 };
+  const calls = { canvas: 0, observers: 0, disconnects: 0, draws: 0, strokes: 0 };
   const callbacks = new Map();
   const frames = new Map();
   const media = {};
@@ -24,17 +24,19 @@ function start(date, search = '', { reduced = false, hidden = false, dark = fals
     removeEventListener(name, fn) { if (callbacks.get(name) === fn) callbacks.delete(name); },
   };
   const gradient = { addColorStop() {} };
+  let bounds = { width: 900, height: 600 };
   const context = new Proxy({}, {
     get(target, key) {
       if (key === 'createLinearGradient' || key === 'createRadialGradient') return () => gradient;
       if (key === 'fill' || key === 'fillRect') return () => calls.draws++;
+      if (key === 'stroke') return () => calls.strokes++;
       return target[key] ?? (() => {});
     },
   });
   const canvas = {
     dataset: {},
     getContext: () => context,
-    getBoundingClientRect: () => ({ width: 900, height: 600 }),
+    getBoundingClientRect: () => bounds,
   };
   runInNewContext(script, {
     Date: class extends Date { constructor() { super(...date); } },
@@ -56,8 +58,8 @@ function start(date, search = '', { reduced = false, hidden = false, dark = fals
     cancelAnimationFrame(id) { frames.delete(id); },
     ResizeObserver: class {
       constructor(fn) { this.fn = fn; }
-      observe() { calls.observers++; this.fn(); }
-      disconnect() { calls.disconnects++; }
+      observe() { calls.observers++; callbacks.set('resize', this.fn); this.fn(); }
+      disconnect() { calls.disconnects++; callbacks.delete('resize'); }
     },
     MutationObserver: class {
       constructor(fn) { callbacks.set('theme', fn); }
@@ -67,6 +69,7 @@ function start(date, search = '', { reduced = false, hidden = false, dark = fals
   });
   return {
     calls, canvas, frames, document, media, callbacks,
+    resize(width, height) { bounds = { width, height }; callbacks.get('resize')(); },
     step(ms = 16) {
       time += ms;
       const current = [...frames.values()];
@@ -79,7 +82,7 @@ function start(date, search = '', { reduced = false, hidden = false, dark = fals
 for (const [month, day, expected] of [
   [1, 1, 'confetti'], [1, 2, 'snow'], [1, 6, 'snow'], [1, 7, undefined],
   [3, 19, undefined], [3, 20, 'petals'], [4, 15, 'petals'], [4, 16, undefined],
-  [6, 20, undefined], [6, 21, 'fireflies'], [7, 31, 'fireflies'], [8, 1, undefined],
+  [6, 20, undefined], [6, 21, 'fireflies'], [7, 3, 'fireflies'], [7, 4, 'fireworks'], [7, 5, 'fireflies'], [7, 31, 'fireflies'], [8, 1, undefined],
   [9, 30, undefined], [10, 1, 'leaves'], [11, 30, 'leaves'],
   [12, 1, 'snow'], [12, 30, 'snow'], [12, 31, 'confetti'],
 ]) {
@@ -91,7 +94,7 @@ for (const [month, day, expected] of [
   });
 }
 
-for (const effect of ['snow', 'confetti', 'petals', 'fireflies', 'leaves']) {
+for (const effect of ['snow', 'confetti', 'petals', 'fireflies', 'leaves', 'fireworks']) {
   test(`${effect} override draws outside season and supersedes New Year`, () => {
     const r = start([2027, 1, 1], '?effect=' + effect);
     assert.equal(r.canvas.dataset.effect, effect);
@@ -195,4 +198,60 @@ test('out-of-season settings can start an effect; reduced motion remains authori
   r.callbacks.get('site-settings-change')();
   assert.equal(r.canvas.dataset.effect, 'petals');
   assert.equal(r.frames.size, 0);
+});
+
+test('July Fourth fireworks use the local date in both themes and every year', () => {
+  for (const year of [2027, 2028]) {
+    for (const theme of ['light', 'dark']) {
+      const r = start([year, 6, 4], '', { theme });
+      assert.equal(r.canvas.dataset.effect, 'fireworks');
+      assert.equal(r.frames.size, 1);
+    }
+  }
+  assert.equal(start([2027, 6, 4], '', { preference: 'none' }).calls.canvas, 0);
+  assert.equal(start([2027, 6, 4], '?effect=fireflies').canvas.dataset.effect, 'fireflies');
+  assert.equal(start([2027, 1, 1], '', { preference: 'fireworks' }).canvas.dataset.effect, 'fireworks');
+});
+
+test('fireworks launch, burst, then finish without restarting on motion or visibility changes', () => {
+  const r = start([2027, 6, 4]);
+  r.step();
+  assert.ok(r.calls.draws > 0, 'rocket drawn');
+  for (let i = 0; i < 50; i++) r.step();
+  const strokes = r.calls.strokes;
+  r.step();
+  assert.ok(r.calls.strokes - strokes >= 42, 'radial spark trails drawn');
+  r.resize(360, 640);
+  assert.equal(r.canvas.width, 360);
+  assert.equal(r.canvas.height, 640);
+  assert.equal(r.frames.size, 1);
+  for (let i = 0; i < 320; i++) r.step();
+  assert.equal(r.frames.size, 0);
+  r.callbacks.get('visibilitychange')();
+  r.media['(prefers-reduced-motion: reduce)'].change();
+  assert.equal(r.frames.size, 0);
+});
+
+test('fireworks pause and resume, and switching effects removes their observers', () => {
+  const r = start([2027, 6, 4]);
+  const motion = r.media['(prefers-reduced-motion: reduce)'];
+  motion.matches = true;
+  motion.change();
+  assert.equal(r.frames.size, 0);
+  motion.matches = false;
+  motion.change();
+  assert.equal(r.frames.size, 1);
+  r.document.hidden = true;
+  r.callbacks.get('visibilitychange')();
+  assert.equal(r.frames.size, 0);
+  r.document.hidden = false;
+  r.callbacks.get('visibilitychange')();
+  assert.equal(r.frames.size, 1);
+  r.document.documentElement.dataset.effectPreference = 'none';
+  r.callbacks.get('site-settings-change')();
+  assert.equal(r.frames.size, 0);
+  assert.equal(r.calls.disconnects, 1);
+  assert.equal(r.canvas.dataset.effect, undefined);
+  assert.equal(r.callbacks.has('visibilitychange'), false);
+  assert.equal(motion.change, undefined);
 });

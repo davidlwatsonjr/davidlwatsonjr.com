@@ -29,7 +29,7 @@
   <meta name="twitter:card" content="summary_large_image">
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#f7f8fc" data-light="#f7f8fc" data-dark="#111927">
-  <script src="/assets/settings.js?v=5"></script>
+  <script src="/assets/settings.js?v=6"></script>
   <script src="/assets/modal-history.js?v=1" defer></script>
   <link rel="canonical" href="{{ canonical_url | escape }}">
   <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
@@ -39,7 +39,7 @@
   <link rel="stylesheet" href="/assets/site.css?v=14">
   {% if canonical_path == '/' or page.snowfall %}
   <link rel="stylesheet" href="/assets/seasonal-effects.css?v=1">
-  <script src="/assets/seasonal-effects.js?v=2" defer></script>
+  <script src="/assets/seasonal-effects.js?v=3" defer></script>
   {% endif %}
   {% include structured-data.html %}
   {% if canonical_path == '/' or page.article_id %}
@@ -96,6 +96,7 @@
           <option value="default">Default (season-based)</option>
           <option value="snow">Snowfall</option>
           <option value="confetti">Confetti</option>
+          <option value="fireworks">Fireworks</option>
           <option value="petals">Spring petals</option>
           <option value="fireflies">Fireflies</option>
           <option value="leaves">Autumn leaves</option>

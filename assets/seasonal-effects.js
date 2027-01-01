@@ -2,13 +2,14 @@
   const now = new Date();
   const day = (now.getMonth() + 1) * 100 + now.getDate();
   const override = new URLSearchParams(window.location.search).get('effect');
-  const supported = ['snow', 'confetti', 'petals', 'fireflies', 'leaves', 'none'];
+  const supported = ['snow', 'confetti', 'fireworks', 'petals', 'fireflies', 'leaves', 'none'];
   const preview = supported.includes(override);
-  // All dates use the visitor's local calendar. New Year takes precedence over snow.
+  // All dates use the visitor's local calendar. New Year and July 4 take precedence over their seasonal effects.
   function scheduledEffect() {
     if (day === 1231 || day === 101) return 'confetti';
     if (day >= 1201 || day <= 106) return 'snow';
     if (day >= 320 && day <= 415) return 'petals';
+    if (day === 704) return 'fireworks';
     if (day >= 621 && day <= 731) return 'fireflies';
     if (day >= 1001 && day <= 1130) return 'leaves';
     return 'none';
@@ -35,7 +36,8 @@
     context ??= canvas?.getContext('2d');
     if (!context) return;
     canvas.dataset.effect = effect;
-    stop = effect === 'snow' ? startSnowfall() : startParticles(effect, explicit);
+    stop = effect === 'snow' ? startSnowfall()
+      : effect === 'fireworks' ? startFireworks() : startParticles(effect, explicit);
   }
 
   document.addEventListener('site-settings-change', updateEffect);
@@ -142,6 +144,131 @@
 
     function sync() {
       if (!motion.matches && !document.hidden) {
+        if (!frame) frame = requestAnimationFrame(draw);
+      } else {
+        cancelAnimationFrame(frame);
+        frame = 0;
+        previousTime = 0;
+        context.clearRect(0, 0, width, height);
+      }
+    }
+
+    motion.addEventListener('change', sync);
+    document.addEventListener('visibilitychange', sync);
+    const observer = new ResizeObserver(resize);
+    observer.observe(canvas);
+    sync();
+    return () => {
+      cancelAnimationFrame(frame);
+      motion.removeEventListener('change', sync);
+      document.removeEventListener('visibilitychange', sync);
+      observer.disconnect();
+      canvas.width = canvas.width;
+    };
+  }
+
+  function startFireworks() {
+    const palette = ['#df3446', '#fff6e6', '#387beb'];
+    const launchDuration = .65;
+    const sparkDuration = 1.9;
+    const duration = 5;
+    const bursts = [
+      { start: 0, x: .25, y: .30 },
+      { start: .65, x: .72, y: .25 },
+      { start: 1.3, x: .50, y: .44 },
+      { start: 2, x: .32, y: .22 },
+      { start: 2.4, x: .74, y: .40 },
+    ].map((burst, index) => ({
+      ...burst,
+      sparks: Array.from({ length: 42 }, (_, i) => ({
+        angle: (i + Math.random() * .7) / 42 * Math.PI * 2,
+        speed: .12 + Math.random() * .12,
+        color: index < 3 ? palette[index] : palette[i % palette.length],
+      })),
+    }));
+    let frame = 0;
+    let previousTime = 0;
+    let elapsed = 0;
+    let width = 0;
+    let height = 0;
+    let finished = false;
+
+    function resize() {
+      const bounds = canvas.getBoundingClientRect();
+      const density = Math.min(devicePixelRatio || 1, 2);
+      width = bounds.width;
+      height = bounds.height;
+      canvas.width = Math.round(width * density);
+      canvas.height = Math.round(height * density);
+      context.scale(density, density);
+    }
+
+    function draw(time) {
+      const dt = previousTime ? Math.min((time - previousTime) / 1000, .05) : 0;
+      previousTime = time;
+      elapsed += dt;
+      context.clearRect(0, 0, width, height);
+      if (elapsed >= duration) {
+        finished = true;
+        frame = 0;
+        return;
+      }
+
+      const scale = Math.min(width, height);
+      context.save();
+      context.lineCap = 'round';
+      for (const burst of bursts) {
+        const age = elapsed - burst.start;
+        if (age < 0 || age >= launchDuration + sparkDuration) continue;
+        const x = burst.x * width;
+        const y = burst.y * height;
+        if (age < launchDuration) {
+          const progress = age / launchDuration;
+          const rocketY = height * .96 + (y - height * .96) * (1 - (1 - progress) ** 2);
+          const tail = Math.max(2, scale * .045 * (1 - progress));
+          context.globalAlpha = .8;
+          context.strokeStyle = '#be8b45';
+          context.lineWidth = 1.5;
+          context.beginPath();
+          context.moveTo(x, rocketY);
+          context.lineTo(x, rocketY + tail);
+          context.stroke();
+          context.fillStyle = '#d5a95d';
+          context.beginPath();
+          context.arc(x, rocketY, 2.4, 0, Math.PI * 2);
+          context.fill();
+          continue;
+        }
+
+        const t = age - launchDuration;
+        const progress = t / sparkDuration;
+        const opacity = Math.sin(Math.min(1, progress * 8) * Math.PI / 2) * (1 - progress) ** 1.4;
+        const travel = (1 - Math.exp(-2 * t)) / 2;
+        const previous = Math.max(0, t - .065);
+        const tailTravel = (1 - Math.exp(-2 * previous)) / 2;
+        for (const spark of burst.sparks) {
+          const vx = Math.cos(spark.angle) * spark.speed * scale * 2;
+          const vy = Math.sin(spark.angle) * spark.speed * scale * 2;
+          context.beginPath();
+          context.moveTo(x + vx * tailTravel, y + vy * tailTravel + scale * .035 * previous ** 2);
+          context.lineTo(x + vx * travel, y + vy * travel + scale * .035 * t ** 2);
+          // A narrow outline keeps pale sparks visible against light backgrounds.
+          context.globalAlpha = opacity * .5;
+          context.strokeStyle = '#52627b';
+          context.lineWidth = 3;
+          context.stroke();
+          context.globalAlpha = opacity;
+          context.strokeStyle = spark.color;
+          context.lineWidth = 1.8;
+          context.stroke();
+        }
+      }
+      context.restore();
+      frame = requestAnimationFrame(draw);
+    }
+
+    function sync() {
+      if (!finished && !motion.matches && !document.hidden) {
         if (!frame) frame = requestAnimationFrame(draw);
       } else {
         cancelAnimationFrame(frame);
