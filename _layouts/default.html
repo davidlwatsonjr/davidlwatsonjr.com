@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en"{% if page.default_effect %} data-default-effect="{{ page.default_effect | escape }}"{% endif %}>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -29,7 +29,7 @@
   <meta name="twitter:card" content="summary_large_image">
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#f7f8fc" data-light="#f7f8fc" data-dark="#111927">
-  <script src="/assets/settings.js?v=7"></script>
+  <script src="/assets/settings.js?v=8"></script>
   <script src="/assets/modal-history.js?v=1" defer></script>
   <link rel="canonical" href="{{ canonical_url | escape }}">
   <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
@@ -37,9 +37,9 @@
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180">
   <link rel="manifest" href="/site.webmanifest">
   <link rel="stylesheet" href="/assets/site.css?v=14">
-  {% if canonical_path == '/' or page.snowfall %}
+  {% if canonical_path == '/' or page.default_effect %}
   <link rel="stylesheet" href="/assets/seasonal-effects.css?v=1">
-  <script src="/assets/seasonal-effects.js?v=4" defer></script>
+  <script src="/assets/seasonal-effects.js?v=5" defer></script>
   {% endif %}
   {% include structured-data.html %}
   {% if canonical_path == '/' or page.article_id %}
@@ -47,7 +47,7 @@
   {% endif %}
 </head>
 <body>
-  {% if canonical_path == '/' or page.snowfall %}
+  {% if canonical_path == '/' or page.default_effect %}
   <canvas class="seasonal-effect" aria-hidden="true"></canvas>
   {% endif %}
   <a class="skip-link" href="#main">Skip to content</a>
@@ -89,11 +89,11 @@
           <option value="dark">Dark</option>
         </select>
       </div>
-      {% if canonical_path == '/' or page.snowfall %}
+      {% if canonical_path == '/' or page.default_effect %}
       <div class="settings-field">
         <label for="site-effect">Seasonal effect</label>
         <select id="site-effect" name="effect" aria-describedby="effect-override">
-          <option value="default">Default (season-based)</option>
+          <option value="default">Default{% unless page.default_effect %} (season-based){% endunless %}</option>
           <option value="confetti">Confetti</option>
           <option value="petals">Spring petals</option>
           <option value="fireflies">Fireflies</option>
@@ -103,6 +103,7 @@
           <option value="halloween">Halloween</option>
           <option value="thanksgiving">Thanksgiving harvest</option>
           <option value="snow">Snowfall</option>
+          <option value="rain">Rainfall</option>
           <option value="none">None</option>
         </select>
         <p id="effect-override" class="settings-help" hidden>URL preview overrides this setting.</p>

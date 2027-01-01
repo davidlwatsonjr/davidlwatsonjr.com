@@ -268,10 +268,10 @@ test('seasonal effect options are chronological with Default first and None last
   const layout = readFileSync(join(__dirname, '../_layouts/default.html'), 'utf8');
   const select = layout.match(/<select id="site-effect"[^>]*>([\s\S]*?)<\/select>/)[1];
   const values = [...select.matchAll(/<option value="([^"]+)"/g)].map(match => match[1]);
-  assert.deepEqual(values, ['default', 'confetti', 'petals', 'fireflies', 'fireworks', 'birthday', 'leaves', 'halloween', 'thanksgiving', 'snow', 'none']);
+  assert.deepEqual(values, ['default', 'confetti', 'petals', 'fireflies', 'fireworks', 'birthday', 'leaves', 'halloween', 'thanksgiving', 'snow', 'rain', 'none']);
 });
 
-for (const effect of ['birthday', 'halloween', 'thanksgiving']) {
+for (const effect of ['birthday', 'halloween', 'thanksgiving', 'rain']) {
   test(`${effect} can be selected, persisted, restored, synced and previewed`, () => {
     const r = setup();
     r.effect.value = effect;
