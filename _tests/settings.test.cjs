@@ -245,3 +245,21 @@ test('Back dismisses settings without changing the URL, then navigates normally'
   r.window.history.back();
   assert.equal(r.window.location.href, 'https://site.test/previous');
 });
+
+test('fireworks can be selected, saved, restored, synced and previewed', () => {
+  const r = setup();
+  r.effect.value = 'fireworks';
+  r.effect.emit('change');
+  assert.equal(r.root.dataset.effectPreference, 'fireworks');
+  assert.equal(r.storage.get(effectKey), 'fireworks');
+  assert.equal(setup({ [effectKey]: 'fireworks' }).effect.value, 'fireworks');
+  r.storage.set(effectKey, 'default');
+  r.window.emit('storage', { key: effectKey });
+  assert.equal(r.effect.value, 'default');
+  r.storage.set(effectKey, 'fireworks');
+  r.window.emit('storage', { key: effectKey });
+  assert.equal(r.effect.value, 'fireworks');
+  const preview = setup({ [effectKey]: 'none' }, { search: '?effect=fireworks' });
+  assert.equal(preview.help.hidden, false);
+  assert.equal(preview.effect.value, 'none');
+});
